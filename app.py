@@ -1,6 +1,8 @@
 from flask import Flask, render_template_string, request, redirect, url_for
 import time
 import os
+import re
+import urllib.parse
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
@@ -17,7 +19,6 @@ def get_all_foods():
     cur.execute("SELECT * FROM foods ORDER BY id ASC")
     rows = cur.fetchall()
     cur.close(); conn.close()
-    # tukar RealDictRow jadi dict biasa supaya template lama jalan
     return [dict(r) for r in rows]
 
 def get_food(fid):
@@ -29,13 +30,18 @@ def get_food(fid):
     return dict(row) if row else None
 
 def cleanup():
-    # delete yang dah booking lebih 3 jam
     conn = get_db()
     cur = conn.cursor()
     sekarang = int(time.time())
     cur.execute("DELETE FROM foods WHERE status='SUDAH DIAMBIL' AND booked_at IS NOT NULL AND %s - booked_at > 10800", (sekarang,))
     conn.commit()
     cur.close(); conn.close()
+
+def bersih_phone(phone):
+    p = re.sub(r'\D', '', phone or '')
+    if p.startswith('0'):
+        p = '60' + p[1:]
+    return p
 
 AREAS = ["Pekan Sungai Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
 
@@ -46,6 +52,33 @@ def home():
     area = request.args.get("area", "Semua")
     if area != "Semua":
         foods = [f for f in foods if f["area"] == area]
+
+    # Buat link SHARE untuk setiap post
+    for f in foods:
+        share_msg = f"""🍱 *KONGSI REZEKI - SUNGAI BESI* 🍱
+
+Assalamualaikum warga Kg Malaysia Tambahan!
+
+Ada infaq baru:
+
+🍱 *{f['nama']}*
+👤 Dari: {f['peniaga']}
+📍 Lokasi: {f['area']}
+⏰ Baru post - Boleh ambil sekarang
+
+Siapa cepat dia dapat! Booking kat sini:
+👉 https://kongsirezeki-sungaibesi.onrender.com
+
+Jangan buang makanan, kongsi rezeki."""
+        f['share_link'] = "https://wa.me/?text=" + urllib.parse.quote(share_msg)
+
+        # Link WhatsApp terus kat pemberi
+        if f.get('phone'):
+            booking_msg = f"Saya nak booking {f['nama']} di {f['area']} - KONGSI REZEKI"
+            f['wa_pemberi'] = f"https://wa.me/{f['phone']}?text=" + urllib.parse.quote(booking_msg)
+        else:
+            f['wa_pemberi'] = ""
+
     return render_template_string(TEMPLATE, foods=foods, area_pilih=area, areas=AREAS)
 
 @app.route("/book/<int:fid>")
@@ -73,10 +106,17 @@ def post():
     cleanup()
     nama = request.form.get("makanan", "").strip()
     peniaga = request.form.get("nama", "").strip()
+    phone_raw = request.form.get("phone", "").strip()
+    phone = bersih_phone(phone_raw)
     area = request.form.get("area", "")
     if nama and peniaga:
         conn = get_db(); cur = conn.cursor()
-        cur.execute("INSERT INTO foods (nama, peniaga, area, kategori, status) VALUES (%s,%s,%s,'PASAR MALAM','ADA')", (nama, peniaga, area))
+        # Cuba simpan dengan phone, kalau database lama takde column phone lagi, fallback
+        try:
+            cur.execute("INSERT INTO foods (nama, peniaga, area, kategori, status, phone) VALUES (%s,%s,%s,'PASAR MALAM','ADA',%s)", (nama, peniaga, area, phone))
+        except:
+            conn.rollback()
+            cur.execute("INSERT INTO foods (nama, peniaga, area, kategori, status) VALUES (%s,%s,%s,'PASAR MALAM','ADA')", (nama, peniaga, area))
         conn.commit(); cur.close(); conn.close()
     return redirect(url_for("home"))
 
@@ -102,6 +142,7 @@ TEMPLATE = """
 .btn{display:block;text-align:center;padding:13px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:14px;margin-top:10px}
 .btn-book{background:#0B7A3E;color:white}
 .btn-wa{background:#22C55E;color:white}
+.btn-wa-pemberi{background:#075E54;color:white}
 .btn-qr{background:#0B3D2E;color:white}
 .btn-ambil{background:#999;color:white}
 input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px}
@@ -123,11 +164,14 @@ input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:8px;mar
 <p>🕒 Baru post • Boleh ambil sekarang • {{ f.status }}</p>
 {% if f.status == "ADA" %}
 <a class="btn btn-book" href="/book/{{ f.id }}">BOOKING - LOCK UNTUK SAYA</a>
+{% if f.wa_pemberi %}
+<a class="btn btn-wa-pemberi" href="{{ f.wa_pemberi }}" target="_blank">💬 WHATSAPP PEMBERI ({{ f.phone }})</a>
+{% endif %}
 {% else %}
 <span class="btn btn-ambil">SUDAH DIAMBIL ✅ - Akan hilang dalam 3 jam</span>
 <a class="btn btn-qr" href="/qr/{{ f.id }}">LIHAT QR 📷</a>
 {% endif %}
-<a class="btn btn-wa" href="https://wa.me/?text={{ ('Saya nak booking ' + f.nama + ' di ' + f.area + ' - KONGSI REZEKI') | urlencode }}" target="_blank">📱 SHARE KE WHATSAPP GROUP</a>
+<a class="btn btn-wa" href="{{ f.share_link }}" target="_blank">📱 SHARE KE WHATSAPP GROUP</a>
 </div>
 {% endfor %}
 {% if foods|length == 0 %}<div class="card" style="text-align:center">Tiada makanan untuk area ni.</div>{% endif %}
@@ -135,6 +179,7 @@ input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:8px;mar
 <h3>🤲 Nak Infaq?</h3>
 <form action="/post" method="POST">
 <input name="nama" placeholder="Nama Kau / Nama Gerai" required>
+<input type="tel" name="phone" placeholder="No Telefon - cth: 012-3456789" required>
 <input name="makanan" placeholder="Makanan - cth: Kuih 10 biji" required>
 <select name="area">{% for a in areas %}<option>{{ a }}</option>{% endfor %}</select>
 <button class="btn btn-book" type="submit" style="border:none;width:100%;cursor:pointer">POST INFAQ</button>
