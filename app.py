@@ -11,6 +11,9 @@ app.secret_key = os.environ.get("SECRET_KEY", "kongsirezeki-secret")
 DATABASE_URL = os.environ.get("DATABASE_URL")
 MY_TZ = pytz.timezone("Asia/Kuala_Lumpur")
 
+# --- PASSWORD PADAM - TUKAR SINI JE KALAU NAK TUKAR PASSWORD ---
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "rezeki123")
+
 # ---------------- DATABASE ----------------
 
 def get_db():
@@ -116,7 +119,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% if f.status != 'Ditempah' %}<a href="/claim/{{ f.id }}" class="btn btn-claim">Saya Nak</a>{% endif %}
 <a href="https://wa.me/{{ f.phone }}" target="_blank" class="btn btn-wa">WhatsApp</a>
 </div>
-<a href="/padam/{{ f.id }}" onclick="return confirm('Padam?')" style="display:block;text-align:center;color:#ef4444;font-size:12px;margin-top:10px;text-decoration:none;">Padam Iklan</a>
+<a href="/padam/{{ f.id }}" style="display:block;text-align:center;color:#ef4444;font-size:12px;margin-top:10px;text-decoration:none;">Padam Iklan</a>
 </div>
 </div>
 {% endfor %}
@@ -143,6 +146,19 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <p style="text-align:center;margin-top:12px;"><a href="/">← Balik</a></p>
 </div>
 {% endif %}
+
+{% if page == 'padam' %}
+<div class="form">
+<h2 style="margin-bottom:8px;">🔒 Padam Iklan</h2>
+<p style="font-size:14px;color:#64748b;margin-bottom:16px;">Hanya admin sahaja boleh padam. Sila masukkan password admin.</p>
+<form method="POST">
+<label>Password Admin *</label><input name="password" type="password" required placeholder="Masukkan password admin">
+<button type="submit" style="background:#dc2626;">Padam Iklan Ini</button>
+</form>
+<p style="text-align:center;margin-top:12px;"><a href="/">← Batal / Balik</a></p>
+</div>
+{% endif %}
+
 </div>
 </body>
 </html>
@@ -207,18 +223,26 @@ def claim(food_id):
         print(f"Claim Error: {e}")
     return redirect(url_for("home"))
 
-@app.route("/padam/<int:food_id>")
+@app.route("/padam/<int:food_id>", methods=["GET", "POST"])
 def padam(food_id):
-    try:
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("DELETE FROM foods WHERE id=%s", (food_id,))
-        conn.commit()
-        cur.close()
-        conn.close()
-    except Exception as e:
-        print(f"Padam Error: {e}")
-    return redirect(url_for("home"))
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        if password != ADMIN_PASSWORD:
+            flash("Password salah! Tak boleh padam.")
+            return redirect(url_for("padam", food_id=food_id))
+        try:
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("DELETE FROM foods WHERE id=%s", (food_id,))
+            conn.commit()
+            cur.close()
+            conn.close()
+            flash("Iklan dah dipadam.")
+        except Exception as e:
+            print(f"Padam Error: {e}")
+            flash("Gagal padam. Cuba lagi.")
+        return redirect(url_for("home"))
+    return render_template_string(HTML, page="padam")
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
