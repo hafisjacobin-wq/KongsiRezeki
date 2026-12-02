@@ -97,6 +97,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <a href="/tambah" class="btn-tambah">+ Kongsi Makanan Saya</a>
 <div class="filter">
 <a href="/?area=Semua" class="{{ 'active' if area=='Semua' else '' }}">Semua</a>
+<a href="/?area=Sungai Besi" class="{{ 'active' if area=='Sungai Besi' else '' }}">Sungai Besi</a>
 <a href="/?area=Shah Alam" class="{{ 'active' if area=='Shah Alam' else '' }}">Shah Alam</a>
 <a href="/?area=Subang" class="{{ 'active' if area=='Subang' else '' }}">Subang</a>
 <a href="/?area=Klang" class="{{ 'active' if area=='Klang' else '' }}">Klang</a>
@@ -132,7 +133,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <label>Nama Makanan *</label><input name="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
 <label>Deskripsi</label><textarea name="description" rows="3" placeholder="Masih panas, halal..."></textarea>
 <label>Gambar</label><input type="file" name="image" accept="image/*">
-<label>Kawasan *</label><select name="area" required><option>Shah Alam</option><option>Subang</option><option>Klang</option><option>Petaling Jaya</option></select>
+<label>Kawasan *</label><select name="area" required><option>Sungai Besi</option><option>Shah Alam</option><option>Subang</option><option>Klang</option><option>Petaling Jaya</option></select>
 <label>Lokasi Ambil *</label><input name="location" required placeholder="cth: Seksyen 7, depan 7-Eleven">
 <label>Nombor WhatsApp *</label><input name="phone" required placeholder="60123456789">
 <label>Bilangan (Pax)</label><input name="quantity" type="number" value="1">
@@ -171,13 +172,10 @@ def tambah():
             expires_raw = request.form.get("expires_at")
             expires_at = datetime.fromisoformat(expires_raw) if expires_raw else datetime.now(MY_TZ) + timedelta(hours=4)
             image_url = ""
-
-            # Upload gambar ke Supabase Storage (jika ada)
             if "image" in request.files:
                 file = request.files["image"]
                 if file and file.filename != "":
-                    image_url = ""  # Letak URL gambar di sini jika guna storage
-
+                    image_url = ""
             conn = get_db()
             cur = conn.cursor()
             cur.execute("""
