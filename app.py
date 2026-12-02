@@ -1,180 +1,227 @@
-from flask import Flask, render_template_string, request, redirect, url_for
-import time
 import os
-import re
-import urllib.parse
 import psycopg2
-from psycopg2.extras import RealDictCursor
+import psycopg2.extras
+from flask import Flask, render_template_string, request, redirect, url_for, flash
+from datetime import datetime, timedelta
+import pytz
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "kongsirezeki-secret")
+
 DATABASE_URL = os.environ.get("DATABASE_URL")
+MY_TZ = pytz.timezone("Asia/Kuala_Lumpur")
+
+# ---------------- DATABASE ----------------
 
 def get_db():
-    return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
-
-def init_db():
-    # Auto betulkan table kalau column tak cukup - ni yang buat error tadi
-    try:
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("""CREATE TABLE IF NOT EXISTS foods (
-            id SERIAL PRIMARY KEY,
-            nama TEXT, pemberi TEXT, phone TEXT, area TEXT, kuantiti TEXT,
-            status TEXT DEFAULT 'ADA', kategori TEXT DEFAULT 'KONGSI REZEKI',
-            created_at BIGINT, penerima TEXT, phone_penerima TEXT, booked_at BIGINT
-        )""")
-        # Tambah column kalau table lama takde
-        for col, tipe in [("penerima","TEXT"),("phone_penerima","TEXT"),("booked_at","BIGINT"),("kategori","TEXT"),("created_at","BIGINT")]:
-            cur.execute(f"ALTER TABLE foods ADD COLUMN IF NOT EXISTS {col} {tipe}")
-        conn.commit()
-        cur.close(); conn.close()
-    except Exception as e:
-        print("init_db error:", e)
-
-init_db()
+    conn = psycopg2.connect(DATABASE_URL, sslmode="require", connect_timeout=10)
+    return conn
 
 def get_all_foods():
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM foods ORDER BY id ASC")
-    rows = cur.fetchall()
-    cur.close(); conn.close()
-    return [dict(r) for r in rows]
+    try:
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT * FROM foods ORDER BY created_at DESC")
+        rows = cur.fetchall()
+        cur.close()
+        conn.close()
+        return rows
+    except Exception as e:
+        print(f"DB Error: {e}")
+        return []
 
 def cleanup():
     try:
         conn = get_db()
         cur = conn.cursor()
-        sekarang = int(time.time())
-        cur.execute("DELETE FROM foods WHERE status='SUDAH DIAMBIL' AND booked_at IS NOT NULL AND %s - booked_at > 10800", (sekarang,))
+        cur.execute("DELETE FROM foods WHERE expires_at < NOW()")
         conn.commit()
-        cur.close(); conn.close()
-    except:
-        pass
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print(f"Cleanup Error: {e}")
 
-def bersih_phone(phone):
-    p = re.sub(r'\D', '', phone or '')
-    if p.startswith('0'):
-        p = '60' + p[1:]
-    return p
+# ---------------- TEMPLATE ----------------
 
-AREAS = ["Pekan Sg Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
+HTML = """
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kongsi Rezeki</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+.header { background: linear-gradient(135deg, #16a34a, #15803d); color: white; padding: 24px 16px; text-align: center; }
+.header h1 { font-size: 28px; }
+.header p { opacity: 0.9; margin-top: 6px; font-size: 14px; }
+.container { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; justify-content: center; }
+.filter a { background: white; border: 1px solid #e2e8f0; padding: 8px 16px; border-radius: 999px; text-decoration: none; color: #334155; font-size: 14px; font-weight: 600; }
+.filter a.active { background: #16a34a; color: white; border-color: #16a34a; }
+.btn-tambah { display: block; background: #16a34a; color: white; text-align: center; padding: 14px; border-radius: 12px; text-decoration: none; font-weight: 700; margin: 10px 0 20px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.card { background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
+.card img { width: 100%; height: 190px; object-fit: cover; background: #f1f5f9; }
+.card-body { padding: 14px; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
+.badge-tersedia { background: #dcfce7; color: #166534; }
+.badge-ditempah { background: #fef9c3; color: #854d0e; }
+.card h3 { font-size: 17px; margin-bottom: 4px; }
+.card p { font-size: 13px; color: #64748b; line-height: 1.5; }
+.meta { font-size: 12px; color: #94a3b8; margin-top: 10px; }
+.btn-row { display: flex; gap: 8px; margin-top: 12px; }
+.btn { flex: 1; text-align: center; padding: 10px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 14px; }
+.btn-claim { background: #16a34a; color: white; }
+.btn-wa { background: #25D366; color: white; }
+.btn-del { background: #fee2e2; color: #b91c1c; }
+.empty { text-align: center; padding: 50px 20px; background: white; border-radius: 16px; color: #64748b; }
+.form { background: white; padding: 20px; border-radius: 16px; max-width: 600px; margin: 0 auto; }
+.form input, .form select, .form textarea { width: 100%; padding: 12px; margin: 8px 0 14px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 15px; }
+.form button { width: 100%; padding: 14px; background: #16a34a; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 16px; }
+.flash { background: #dcfce7; color: #166534; padding: 12px; border-radius: 10px; margin-bottom: 16px; text-align: center; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="header">
+<h1>🍱 Kongsi Rezeki</h1>
+<p>Jangan Bazir Makanan • Kongsi Dengan Jiran • Shah Alam</p>
+</div>
+<div class="container">
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+{% if page == 'home' %}
+<a href="/tambah" class="btn-tambah">+ Kongsi Makanan Saya</a>
+<div class="filter">
+<a href="/?area=Semua" class="{{ 'active' if area=='Semua' else '' }}">Semua</a>
+<a href="/?area=Shah Alam" class="{{ 'active' if area=='Shah Alam' else '' }}">Shah Alam</a>
+<a href="/?area=Subang" class="{{ 'active' if area=='Subang' else '' }}">Subang</a>
+<a href="/?area=Klang" class="{{ 'active' if area=='Klang' else '' }}">Klang</a>
+</div>
+{% if foods %}
+<div class="grid">
+{% for f in foods %}
+<div class="card">
+{% if f.image_url %}<img src="{{ f.image_url }}">{% endif %}
+<div class="card-body">
+<span class="badge {{ 'badge-ditempah' if f.status=='Ditempah' else 'badge-tersedia' }}">{{ f.status or 'Tersedia' }}</span>
+<h3>{{ f.title }}</h3>
+<p>{{ f.description }}</p>
+<div class="meta">📍 {{ f.area }} • {{ f.location }}<br>⏰ Tamat: {{ f.expires_at }} • 🍽️ {{ f.quantity }} Pax</div>
+<div class="btn-row">
+{% if f.status != 'Ditempah' %}<a href="/claim/{{ f.id }}" class="btn btn-claim">Saya Nak</a>{% endif %}
+<a href="https://wa.me/{{ f.phone }}" target="_blank" class="btn btn-wa">WhatsApp</a>
+</div>
+<a href="/padam/{{ f.id }}" onclick="return confirm('Padam?')" style="display:block;text-align:center;color:#ef4444;font-size:12px;margin-top:10px;text-decoration:none;">Padam Iklan</a>
+</div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="empty"><h3>Tiada makanan lagi hari ni 😢</h3><p>Jadilah orang pertama kongsi rezeki hari ni.</p></div>
+{% endif %}
+{% endif %}
+
+{% if page == 'tambah' %}
+<div class="form">
+<h2 style="margin-bottom:16px;">Kongsi Makanan</h2>
+<form method="POST" enctype="multipart/form-data">
+<label>Nama Makanan *</label><input name="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
+<label>Deskripsi</label><textarea name="description" rows="3" placeholder="Masih panas, halal..."></textarea>
+<label>Gambar</label><input type="file" name="image" accept="image/*">
+<label>Kawasan *</label><select name="area" required><option>Shah Alam</option><option>Subang</option><option>Klang</option><option>Petaling Jaya</option></select>
+<label>Lokasi Ambil *</label><input name="location" required placeholder="cth: Seksyen 7, depan 7-Eleven">
+<label>Nombor WhatsApp *</label><input name="phone" required placeholder="60123456789">
+<label>Bilangan (Pax)</label><input name="quantity" type="number" value="1">
+<label>Tamat Pada</label><input name="expires_at" type="datetime-local" required>
+<button type="submit">Kongsi Sekarang</button>
+</form>
+<p style="text-align:center;margin-top:12px;"><a href="/">← Balik</a></p>
+</div>
+{% endif %}
+</div>
+</body>
+</html>
+"""
+
+# ---------------- ROUTES ----------------
 
 @app.route("/")
 def home():
     cleanup()
-    foods = get_all_foods()
     area = request.args.get("area", "Semua")
+    foods = get_all_foods()
     if area != "Semua":
-        foods = [f for f in foods if f["area"] == area]
-    for f in foods:
-        text = f"🍱 *KONGSI REZEKI* 🍱\n\nAda infaq baru:\n\n🍱 *{f.get('nama','')}*\n👤 Dari: {f.get('pemberi','')}\n📍 Lokasi: {f.get('area','')}\n⏰ Baru post - Boleh ambil sekarang\n\nSiapa cepat dia dapat! Booking kat sini:\n👉 https://kongsirezeki.onrender.com\n\nJangan buang makanan, kongsi rezeki."
-        f['share_link'] = "https://wa.me/?text=" + urllib.parse.quote(text)
-    return render_template_string(TEMPLATE, foods=foods, areas=AREAS, area_pilih=area)
+        foods = [f for f in foods if f.get("area") == area]
+    return render_template_string(HTML, page="home", foods=foods, area=area)
 
-@app.route("/tambah", methods=["POST"])
+@app.route("/tambah", methods=["GET", "POST"])
 def tambah():
+    if request.method == "POST":
+        try:
+            title = request.form.get("title")
+            description = request.form.get("description", "")
+            area = request.form.get("area")
+            location = request.form.get("location")
+            phone = request.form.get("phone", "").replace("+", "").replace(" ", "").replace("-", "")
+            quantity = request.form.get("quantity", "1")
+            expires_raw = request.form.get("expires_at")
+            expires_at = datetime.fromisoformat(expires_raw) if expires_raw else datetime.now(MY_TZ) + timedelta(hours=4)
+            image_url = ""
+
+            # Upload gambar ke Supabase Storage (jika ada)
+            if "image" in request.files:
+                file = request.files["image"]
+                if file and file.filename != "":
+                    image_url = ""  # Letak URL gambar di sini jika guna storage
+
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                INSERT INTO foods (title, description, image_url, area, location, phone, quantity, expires_at, status, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'Tersedia', NOW())
+            """, (title, description, image_url, area, location, phone, quantity, expires_at))
+            conn.commit()
+            cur.close()
+            conn.close()
+            flash("Terima kasih! Makanan anda dah dikongsi ❤️")
+            return redirect(url_for("home"))
+        except Exception as e:
+            print(f"Tambah Error: {e}")
+            flash("Gagal simpan. Cuba lagi.")
+            return redirect(url_for("tambah"))
+    return render_template_string(HTML, page="tambah")
+
+@app.route("/claim/<int:food_id>")
+def claim(food_id):
     try:
-        init_db()
-        nama = request.form.get("nama")
-        pemberi = request.form.get("pemberi")
-        phone = bersih_phone(request.form.get("phone"))
-        area = request.form.get("area")
-        kuantiti = request.form.get("kuantiti")
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("INSERT INTO foods (nama, pemberi, phone, area, kuantiti, status, kategori, created_at) VALUES (%s,%s,%s,%s,%s,'ADA','KONGSI REZEKI',%s)", (nama, pemberi, phone, area, kuantiti, int(time.time())))
+        cur.execute("UPDATE foods SET status='Ditempah' WHERE id=%s", (food_id,))
         conn.commit()
-        cur.close(); conn.close()
+        cur.close()
+        conn.close()
+        flash("Ditempah! Sila WhatsApp pemberi segera.")
     except Exception as e:
-        print("tambah error:", e)
+        print(f"Claim Error: {e}")
     return redirect(url_for("home"))
 
-@app.route("/booking/<int:fid>", methods=["POST"])
-def booking(fid):
-    nama_penerima = request.form.get("nama_penerima")
-    phone_penerima = bersih_phone(request.form.get("phone_penerima"))
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("UPDATE foods SET status='BOOKED', penerima=%s, phone_penerima=%s, booked_at=%s WHERE id=%s", (nama_penerima, phone_penerima, int(time.time()), fid))
-    conn.commit()
-    cur.close(); conn.close()
+@app.route("/padam/<int:food_id>")
+def padam(food_id):
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM foods WHERE id=%s", (food_id,))
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print(f"Padam Error: {e}")
     return redirect(url_for("home"))
-
-@app.route("/siap/<int:fid>")
-def siap(fid):
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("UPDATE foods SET status='SUDAH DIAMBIL' WHERE id=%s", (fid,))
-    conn.commit()
-    cur.close(); conn.close()
-    return redirect(url_for("home"))
-
-@app.route("/padam/<int:fid>")
-def padam(fid):
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("DELETE FROM foods WHERE id=%s", (fid,))
-    conn.commit()
-    cur.close(); conn.close()
-    return redirect(url_for("home"))
-
-TEMPLATE = """
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KONGSI REZEKI</title>
-<style>
-body{font-family:Arial,sans-serif;margin:0;background:#f6f6f6}
-.header{background:#1a7a3a;color:#fff;padding:16px;text-align:center}
-.header h1{margin:0;font-size:26px}
-.header p{margin:4px 0 0;font-size:13px}
-.banner{background:#e8f5e9;padding:14px;text-align:center;border-bottom:2px solid #1a7a3a}
-.banner b{font-size:18px}
-.banner h2{margin:6px 0 0;font-size:14px;font-weight:normal}
-.filter{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px}
-.filter a{background:#fff;border:1px solid #ddd;padding:8px 14px;border-radius:20px;text-decoration:none;color:#333;font-size:13px}
-.filter a.active{background:#1a7a3a;color:#fff}
-.card{background:#fff;margin:12px;border-radius:12px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,0.08)}
-.card h3{margin:0 0 6px}
-.btn{display:inline-block;background:#1a7a3a;color:#fff;padding:10px 14px;border-radius:8px;text-decoration:none;font-size:14px;border:none;cursor:pointer}
-.btn-share{background:#25D366}
-input,select{width:100%;padding:10px;margin:6px 0;border:1px solid #ddd;border-radius:8px;box-sizing:border-box}
-.form-box{background:#fff;margin:12px;padding:14px;border-radius:12px}
-</style>
-</head>
-<body>
-<div class="header"><h1>🍱 KONGSI REZEKI</h1><p>100% PERCUMA • 100% INFAQ</p></div>
-<div class="banner"><b>🍲 KONGSI REZEKI</b><h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2></div>
-<div class="filter">
-<a href="/?area=Semua" class="{{ 'active' if area_pilih=='Semua' else '' }}">Semua</a>
-{% for a in areas %}<a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>{% endfor %}
-</div>
-<div class="form-box"><h3>🍱 Kongsi Makanan</h3>
-<form action="/tambah" method="POST">
-<input name="nama" placeholder="Nama makanan cth: Nasi Lemak 30 bungkus" required>
-<input name="pemberi" placeholder="Nama pemberi" required>
-<input name="phone" placeholder="No WhatsApp pemberi" required>
-<select name="area" required>{% for a in areas %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select>
-<input name="kuantiti" placeholder="Kuantiti cth: 30" required>
-<button class="btn" type="submit">Post Infaq</button>
-</form></div>
-{% for f in foods %}
-<div class="card"><h3>🍱 {{ f['nama'] }}</h3>
-<p>👤 Dari: {{ f['pemberi'] }}<br>📍 Lokasi: {{ f['area'] }}<br>📦 Kuantiti: {{ f['kuantiti'] }}<br>📌 Status: {{ f['status'] }}</p>
-{% if f['status']=='ADA' %}
-<form action="/booking/{{ f['id'] }}" method="POST">
-<input name="nama_penerima" placeholder="Nama penerima" required>
-<input name="phone_penerima" placeholder="No WhatsApp penerima" required>
-<button class="btn" type="submit">Booking Sekarang</button></form>
-<a class="btn btn-share" href="{{ f['share_link'] }}" target="_blank">Share WhatsApp</a>
-{% elif f['status']=='BOOKED' %}<p>✅ Dibooking oleh: {{ f['penerima'] }}</p><a class="btn" href="/siap/{{ f['id'] }}">Sudah Diambil</a>{% endif %}
-<br><a href="/padam/{{ f['id'] }}" style="color:red;font-size:12px">Padam</a></div>
-{% endfor %}
-</body></html>
-"""
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
