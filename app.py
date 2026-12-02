@@ -67,7 +67,7 @@ Ada infaq baru:
 ⏰ Baru post - Boleh ambil sekarang
 
 Siapa cepat dia dapat! Booking kat sini:
-👉 https://kongsirezeki-sungaibesi.onrender.com
+👉 https://kongsirezeki.onrender.com
 
 Jangan buang makanan, kongsi rezeki."""
         f['share_link'] = "https://wa.me/?text=" + urllib.parse.quote(share_msg)
