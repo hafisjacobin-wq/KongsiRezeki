@@ -7,11 +7,31 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 app = Flask(__name__)
-
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
 def get_db():
     return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+
+def init_db():
+    # Auto betulkan table kalau column tak cukup - ni yang buat error tadi
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""CREATE TABLE IF NOT EXISTS foods (
+            id SERIAL PRIMARY KEY,
+            nama TEXT, pemberi TEXT, phone TEXT, area TEXT, kuantiti TEXT,
+            status TEXT DEFAULT 'ADA', kategori TEXT DEFAULT 'KONGSI REZEKI',
+            created_at BIGINT, penerima TEXT, phone_penerima TEXT, booked_at BIGINT
+        )""")
+        # Tambah column kalau table lama takde
+        for col, tipe in [("penerima","TEXT"),("phone_penerima","TEXT"),("booked_at","BIGINT"),("kategori","TEXT"),("created_at","BIGINT")]:
+            cur.execute(f"ALTER TABLE foods ADD COLUMN IF NOT EXISTS {col} {tipe}")
+        conn.commit()
+        cur.close(); conn.close()
+    except Exception as e:
+        print("init_db error:", e)
+
+init_db()
 
 def get_all_foods():
     conn = get_db()
@@ -21,21 +41,16 @@ def get_all_foods():
     cur.close(); conn.close()
     return [dict(r) for r in rows]
 
-def get_food(fid):
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM foods WHERE id = %s", (fid,))
-    row = cur.fetchone()
-    cur.close(); conn.close()
-    return dict(row) if row else None
-
 def cleanup():
-    conn = get_db()
-    cur = conn.cursor()
-    sekarang = int(time.time())
-    cur.execute("DELETE FROM foods WHERE status='SUDAH DIAMBIL' AND booked_at IS NOT NULL AND %s - booked_at > 10800", (sekarang,))
-    conn.commit()
-    cur.close(); conn.close()
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        sekarang = int(time.time())
+        cur.execute("DELETE FROM foods WHERE status='SUDAH DIAMBIL' AND booked_at IS NOT NULL AND %s - booked_at > 10800", (sekarang,))
+        conn.commit()
+        cur.close(); conn.close()
+    except:
+        pass
 
 def bersih_phone(phone):
     p = re.sub(r'\D', '', phone or '')
@@ -43,36 +58,37 @@ def bersih_phone(phone):
         p = '60' + p[1:]
     return p
 
-AREAS = ["Pekan Sungai Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
+AREAS = ["Pekan", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
 
 @app.route("/")
 def home():
+    init_db()
     cleanup()
     foods = get_all_foods()
     area = request.args.get("area", "Semua")
     if area != "Semua":
         foods = [f for f in foods if f["area"] == area]
-
-    # Buat link SHARE untuk setiap post
     for f in foods:
-        text = f"🍱 *KONGSI REZEKI* 🍱\n\nAssalamualaikum warga Kg Malaysia Tambahan!\n\nAda infaq baru:\n\n🍱 *{f['nama']}*\n👤 Dari: {f['pemberi']}\n📍 Lokasi: {f['area']}\n⏰ Baru post - Boleh ambil sekarang\n\nSiapa cepat dia dapat! Booking kat sini:\n👉 https://kongsirezeki.onrender.com\n\nJangan buang makanan, kongsi rezeki."
+        text = f"🍱 *KONGSI REZEKI* 🍱\n\nAda infaq baru:\n\n🍱 *{f.get('nama','')}*\n👤 Dari: {f.get('pemberi','')}\n📍 Lokasi: {f.get('area','')}\n⏰ Baru post - Boleh ambil sekarang\n\nSiapa cepat dia dapat! Booking kat sini:\n👉 https://kongsirezeki.onrender.com\n\nJangan buang makanan, kongsi rezeki."
         f['share_link'] = "https://wa.me/?text=" + urllib.parse.quote(text)
-        f['share_text'] = text
-
     return render_template_string(TEMPLATE, foods=foods, areas=AREAS, area_pilih=area)
 
 @app.route("/tambah", methods=["POST"])
 def tambah():
-    nama = request.form.get("nama")
-    pemberi = request.form.get("pemberi")
-    phone = bersih_phone(request.form.get("phone"))
-    area = request.form.get("area")
-    kuantiti = request.form.get("kuantiti")
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("INSERT INTO foods (nama, pemberi, phone, area, kuantiti, status, kategori, created_at) VALUES (%s,%s,%s,%s,%s,'ADA','KONGSI REZEKI',%s)", (nama, pemberi, phone, area, kuantiti, int(time.time())))
-    conn.commit()
-    cur.close(); conn.close()
+    try:
+        init_db()
+        nama = request.form.get("nama")
+        pemberi = request.form.get("pemberi")
+        phone = bersih_phone(request.form.get("phone"))
+        area = request.form.get("area")
+        kuantiti = request.form.get("kuantiti")
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("INSERT INTO foods (nama, pemberi, phone, area, kuantiti, status, kategori, created_at) VALUES (%s,%s,%s,%s,%s,'ADA','KONGSI REZEKI',%s)", (nama, pemberi, phone, area, kuantiti, int(time.time())))
+        conn.commit()
+        cur.close(); conn.close()
+    except Exception as e:
+        print("tambah error:", e)
     return redirect(url_for("home"))
 
 @app.route("/booking/<int:fid>", methods=["POST"])
@@ -131,57 +147,34 @@ input,select{width:100%;padding:10px;margin:6px 0;border:1px solid #ddd;border-r
 </style>
 </head>
 <body>
-<div class="header">
-<h1>🍱 KONGSI REZEKI</h1>
-<p>100% PERCUMA • 100% INFAQ</p>
-</div>
-
+<div class="header"><h1>🍱 KONGSI REZEKI</h1><p>100% PERCUMA • 100% INFAQ</p></div>
 <div class="banner"><b>🍲 KONGSI REZEKI</b><h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2></div>
-
 <div class="filter">
 <a href="/?area=Semua" class="{{ 'active' if area_pilih=='Semua' else '' }}">Semua</a>
-{% for a in areas %}
-<a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>
-{% endfor %}
+{% for a in areas %}<a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>{% endfor %}
 </div>
-
-<div class="form-box">
-<h3>🍱 Kongsi Makanan</h3>
+<div class="form-box"><h3>🍱 Kongsi Makanan</h3>
 <form action="/tambah" method="POST">
 <input name="nama" placeholder="Nama makanan cth: Nasi Lemak 30 bungkus" required>
 <input name="pemberi" placeholder="Nama pemberi" required>
 <input name="phone" placeholder="No WhatsApp pemberi" required>
-<select name="area" required>
-{% for a in areas %}
-<option value="{{ a }}">{{ a }}</option>
-{% endfor %}
-</select>
+<select name="area" required>{% for a in areas %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select>
 <input name="kuantiti" placeholder="Kuantiti cth: 30" required>
 <button class="btn" type="submit">Post Infaq</button>
-</form>
-</div>
-
+</form></div>
 {% for f in foods %}
-<div class="card">
-<h3>🍱 {{ f['nama'] }}</h3>
+<div class="card"><h3>🍱 {{ f['nama'] }}</h3>
 <p>👤 Dari: {{ f['pemberi'] }}<br>📍 Lokasi: {{ f['area'] }}<br>📦 Kuantiti: {{ f['kuantiti'] }}<br>📌 Status: {{ f['status'] }}</p>
 {% if f['status']=='ADA' %}
 <form action="/booking/{{ f['id'] }}" method="POST">
 <input name="nama_penerima" placeholder="Nama penerima" required>
 <input name="phone_penerima" placeholder="No WhatsApp penerima" required>
-<button class="btn" type="submit">Booking Sekarang</button>
-</form>
+<button class="btn" type="submit">Booking Sekarang</button></form>
 <a class="btn btn-share" href="{{ f['share_link'] }}" target="_blank">Share WhatsApp</a>
-{% elif f['status']=='BOOKED' %}
-<p>✅ Dibooking oleh: {{ f['penerima'] }}</p>
-<a class="btn" href="/siap/{{ f['id'] }}">Sudah Diambil</a>
-{% endif %}
-<a href="/padam/{{ f['id'] }}" style="color:red;font-size:12px">Padam</a>
-</div>
+{% elif f['status']=='BOOKED' %}<p>✅ Dibooking oleh: {{ f['penerima'] }}</p><a class="btn" href="/siap/{{ f['id'] }}">Sudah Diambil</a>{% endif %}
+<br><a href="/padam/{{ f['id'] }}" style="color:red;font-size:12px">Padam</a></div>
 {% endfor %}
-
-</body>
-</html>
+</body></html>
 """
 
 if __name__ == "__main__":
