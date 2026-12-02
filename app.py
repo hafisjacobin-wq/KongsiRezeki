@@ -62,7 +62,6 @@ AREAS = ["Pekan Sg Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
 
 @app.route("/")
 def home():
-    init_db()
     cleanup()
     foods = get_all_foods()
     area = request.args.get("area", "Semua")
