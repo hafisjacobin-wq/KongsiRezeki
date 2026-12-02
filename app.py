@@ -154,7 +154,7 @@ input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:8px;mar
 {% for a in areas %}<a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>{% endfor %}
 </div>
 <div class="wrap">
-<div class="banner"><b>🌙 MODE PASAR MALAM - SUNGAI BESI</b><h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2></div>
+<div class="banner"><b>🌙 - SUNGAI BESI</b><h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2></div>
 {% for f in foods %}
 <div class="card">
 <small>{{ f.kategori }} • {{ f.area }}</small>
