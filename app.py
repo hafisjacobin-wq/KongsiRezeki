@@ -43,7 +43,7 @@ def bersih_phone(phone):
         p = '60' + p[1:]
     return p
 
-AREAS = ["Pekan Sungai Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
+AREAS = ["Pekan", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
 
 @app.route("/")
 def home():
@@ -55,150 +55,134 @@ def home():
 
     # Buat link SHARE untuk setiap post
     for f in foods:
-        share_msg = f"""🍱 *KONGSI REZEKI - SUNGAI BESI* 🍱
+        text = f"🍱 *KONGSI REZEKI* 🍱\n\nAssalamualaikum warga Kg Malaysia Tambahan!\n\nAda infaq baru:\n\n🍱 *{f['nama']}*\n👤 Dari: {f['pemberi']}\n📍 Lokasi: {f['area']}\n⏰ Baru post - Boleh ambil sekarang\n\nSiapa cepat dia dapat! Booking kat sini:\n👉 https://kongsirezeki.onrender.com\n\nJangan buang makanan, kongsi rezeki."
+        f['share_link'] = "https://wa.me/?text=" + urllib.parse.quote(text)
+        f['share_text'] = text
 
-Assalamualaikum warga Kg Malaysia Tambahan!
+    return render_template_string(TEMPLATE, foods=foods, areas=AREAS, area_pilih=area)
 
-Ada infaq baru:
-
-🍱 *{f['nama']}*
-👤 Dari: {f['peniaga']}
-📍 Lokasi: {f['area']}
-⏰ Baru post - Boleh ambil sekarang
-
-Siapa cepat dia dapat! Booking kat sini:
-👉 https://kongsirezeki.onrender.com
-
-Jangan buang makanan, kongsi rezeki."""
-        f['share_link'] = "https://wa.me/?text=" + urllib.parse.quote(share_msg)
-
-        # Link WhatsApp terus kat pemberi
-        if f.get('phone'):
-            booking_msg = f"Saya nak booking {f['nama']} di {f['area']} - KONGSI REZEKI"
-            f['wa_pemberi'] = f"https://wa.me/{f['phone']}?text=" + urllib.parse.quote(booking_msg)
-        else:
-            f['wa_pemberi'] = ""
-
-    return render_template_string(TEMPLATE, foods=foods, area_pilih=area, areas=AREAS)
-
-@app.route("/book/<int:fid>")
-def book(fid):
-    cleanup()
-    f = get_food(fid)
-    if f and f["status"] == "ADA":
-        conn = get_db(); cur = conn.cursor()
-        cur.execute("UPDATE foods SET status='SUDAH DIAMBIL', booked_at=%s WHERE id=%s", (int(time.time()), fid))
-        conn.commit(); cur.close(); conn.close()
-    return redirect(url_for("qr_page", fid=fid))
-
-@app.route("/qr/<int:fid>")
-def qr_page(fid):
-    cleanup()
-    f = get_food(fid)
-    if f:
-        kod = f"KONGSI-REZEKI-{f['id']}"
-        qr_link = f"https://api.qrserver.com/v1/create-qr-code/?size=250x250&data={kod}"
-        return render_template_string(QR_TEMPLATE, f=f, kod=kod, qr_link=qr_link)
+@app.route("/tambah", methods=["POST"])
+def tambah():
+    nama = request.form.get("nama")
+    pemberi = request.form.get("pemberi")
+    phone = bersih_phone(request.form.get("phone"))
+    area = request.form.get("area")
+    kuantiti = request.form.get("kuantiti")
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("INSERT INTO foods (nama, pemberi, phone, area, kuantiti, status, kategori, created_at) VALUES (%s,%s,%s,%s,%s,'ADA','KONGSI REZEKI',%s)", (nama, pemberi, phone, area, kuantiti, int(time.time())))
+    conn.commit()
+    cur.close(); conn.close()
     return redirect(url_for("home"))
 
-@app.route("/post", methods=["POST"])
-def post():
-    cleanup()
-    nama = request.form.get("makanan", "").strip()
-    peniaga = request.form.get("nama", "").strip()
-    phone_raw = request.form.get("phone", "").strip()
-    phone = bersih_phone(phone_raw)
-    area = request.form.get("area", "")
-    if nama and peniaga:
-        conn = get_db(); cur = conn.cursor()
-        # Cuba simpan dengan phone, kalau database lama takde column phone lagi, fallback
-        try:
-            cur.execute("INSERT INTO foods (nama, peniaga, area, kategori, status, phone) VALUES (%s,%s,%s,'PASAR MALAM','ADA',%s)", (nama, peniaga, area, phone))
-        except:
-            conn.rollback()
-            cur.execute("INSERT INTO foods (nama, peniaga, area, kategori, status) VALUES (%s,%s,%s,'PASAR MALAM','ADA')", (nama, peniaga, area))
-        conn.commit(); cur.close(); conn.close()
+@app.route("/booking/<int:fid>", methods=["POST"])
+def booking(fid):
+    nama_penerima = request.form.get("nama_penerima")
+    phone_penerima = bersih_phone(request.form.get("phone_penerima"))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE foods SET status='BOOKED', penerima=%s, phone_penerima=%s, booked_at=%s WHERE id=%s", (nama_penerima, phone_penerima, int(time.time()), fid))
+    conn.commit()
+    cur.close(); conn.close()
+    return redirect(url_for("home"))
+
+@app.route("/siap/<int:fid>")
+def siap(fid):
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE foods SET status='SUDAH DIAMBIL' WHERE id=%s", (fid,))
+    conn.commit()
+    cur.close(); conn.close()
+    return redirect(url_for("home"))
+
+@app.route("/padam/<int:fid>")
+def padam(fid):
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM foods WHERE id=%s", (fid,))
+    conn.commit()
+    cur.close(); conn.close()
     return redirect(url_for("home"))
 
 TEMPLATE = """
 <!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>KONGSI REZEKI</title>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KONGSI REZEKI</title>
 <style>
-*{box-sizing:border-box} body{margin:0;font-family:sans-serif;background:#FFF8E1}
-.header{background:#0B3D2E;color:white;text-align:center;padding:20px 15px 25px;border-radius:0 0 20px 20px}
-.header h1{margin:0;font-size:28px;letter-spacing:1px}
-.header p{margin:5px 0 0;color:#C8E6C9;font-size:12px;letter-spacing:1px}
-.tabs{display:flex;gap:8px;overflow-x:auto;padding:12px;background:#FFF8E1;white-space:nowrap}
-.tabs a{background:white;padding:8px 14px;border-radius:20px;text-decoration:none;color:#333;font-size:13px;border:1px solid #eee}
-.tabs a.active{background:#E53935;color:white}
-.banner{background:#0B3D2E;color:white;margin:5px 15px 15px;padding:14px;border-radius:12px}
-.banner b{font-size:13px}
-.banner h2{margin:5px 0 0;font-size:18px}
-.wrap{padding:0 15px 30px;max-width:650px;margin:auto}
-.card{background:white;padding:16px;border-radius:14px;margin-bottom:14px;box-shadow:0 2px 8px rgba(0,0,0,0.06)}
-.card small{color:#888;font-size:11px;letter-spacing:0.5px}
-.card h3{margin:8px 0 4px;font-size:18px}
-.card p{margin:2px 0;color:#555;font-size:14px}
-.btn{display:block;text-align:center;padding:13px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:14px;margin-top:10px}
-.btn-book{background:#0B7A3E;color:white}
-.btn-wa{background:#22C55E;color:white}
-.btn-wa-pemberi{background:#075E54;color:white}
-.btn-qr{background:#0B3D2E;color:white}
-.btn-ambil{background:#999;color:white}
-input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px}
-</style></head>
+body{font-family:Arial,sans-serif;margin:0;background:#f6f6f6}
+.header{background:#1a7a3a;color:#fff;padding:16px;text-align:center}
+.header h1{margin:0;font-size:26px}
+.header p{margin:4px 0 0;font-size:13px}
+.banner{background:#e8f5e9;padding:14px;text-align:center;border-bottom:2px solid #1a7a3a}
+.banner b{font-size:18px}
+.banner h2{margin:6px 0 0;font-size:14px;font-weight:normal}
+.filter{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px}
+.filter a{background:#fff;border:1px solid #ddd;padding:8px 14px;border-radius:20px;text-decoration:none;color:#333;font-size:13px}
+.filter a.active{background:#1a7a3a;color:#fff}
+.card{background:#fff;margin:12px;border-radius:12px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,0.08)}
+.card h3{margin:0 0 6px}
+.btn{display:inline-block;background:#1a7a3a;color:#fff;padding:10px 14px;border-radius:8px;text-decoration:none;font-size:14px;border:none;cursor:pointer}
+.btn-share{background:#25D366}
+input,select{width:100%;padding:10px;margin:6px 0;border:1px solid #ddd;border-radius:8px;box-sizing:border-box}
+.form-box{background:#fff;margin:12px;padding:14px;border-radius:12px}
+</style>
+</head>
 <body>
-<div class="header"><h1>🍲 KONGSI REZEKI</h1><p>SUNGAI BESI • 100% PERCUMA • 100% INFAQ</p></div>
-<div class="tabs">
-<a href="/?area=Semua" class="{{ 'active' if area_pilih=='Semua' else '' }}">Semua Sungai Besi</a>
-{% for a in areas %}<a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>{% endfor %}
+<div class="header">
+<h1>🍱 KONGSI REZEKI</h1>
+<p>100% PERCUMA • 100% INFAQ</p>
 </div>
-<div class="wrap">
-<div class="banner"><b>🌙 - SUNGAI BESI</b><h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2></div>
+
+<div class="banner"><b>🍲 KONGSI REZEKI</b><h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2></div>
+
+<div class="filter">
+<a href="/?area=Semua" class="{{ 'active' if area_pilih=='Semua' else '' }}">Semua</a>
+{% for a in areas %}
+<a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>
+{% endfor %}
+</div>
+
+<div class="form-box">
+<h3>🍱 Kongsi Makanan</h3>
+<form action="/tambah" method="POST">
+<input name="nama" placeholder="Nama makanan cth: Nasi Lemak 30 bungkus" required>
+<input name="pemberi" placeholder="Nama pemberi" required>
+<input name="phone" placeholder="No WhatsApp pemberi" required>
+<select name="area" required>
+{% for a in areas %}
+<option value="{{ a }}">{{ a }}</option>
+{% endfor %}
+</select>
+<input name="kuantiti" placeholder="Kuantiti cth: 30" required>
+<button class="btn" type="submit">Post Infaq</button>
+</form>
+</div>
+
 {% for f in foods %}
 <div class="card">
-<small>{{ f.kategori }} • {{ f.area }}</small>
-<h3>{{ f.nama }}</h3>
-<p><b>{{ f.peniaga }}</b></p>
-<p>📍 Pekan suara sungai besi</p>
-<p>🕒 Baru post • Boleh ambil sekarang • {{ f.status }}</p>
-{% if f.status == "ADA" %}
-<a class="btn btn-book" href="/book/{{ f.id }}">BOOKING - LOCK UNTUK SAYA</a>
-{% if f.wa_pemberi %}
-<a class="btn btn-wa-pemberi" href="{{ f.wa_pemberi }}" target="_blank">💬 WHATSAPP PEMBERI ({{ f.phone }})</a>
+<h3>🍱 {{ f['nama'] }}</h3>
+<p>👤 Dari: {{ f['pemberi'] }}<br>📍 Lokasi: {{ f['area'] }}<br>📦 Kuantiti: {{ f['kuantiti'] }}<br>📌 Status: {{ f['status'] }}</p>
+{% if f['status']=='ADA' %}
+<form action="/booking/{{ f['id'] }}" method="POST">
+<input name="nama_penerima" placeholder="Nama penerima" required>
+<input name="phone_penerima" placeholder="No WhatsApp penerima" required>
+<button class="btn" type="submit">Booking Sekarang</button>
+</form>
+<a class="btn btn-share" href="{{ f['share_link'] }}" target="_blank">Share WhatsApp</a>
+{% elif f['status']=='BOOKED' %}
+<p>✅ Dibooking oleh: {{ f['penerima'] }}</p>
+<a class="btn" href="/siap/{{ f['id'] }}">Sudah Diambil</a>
 {% endif %}
-{% else %}
-<span class="btn btn-ambil">SUDAH DIAMBIL ✅ - Akan hilang dalam 3 jam</span>
-<a class="btn btn-qr" href="/qr/{{ f.id }}">LIHAT QR 📷</a>
-{% endif %}
-<a class="btn btn-wa" href="{{ f.share_link }}" target="_blank">📱 SHARE KE WHATSAPP GROUP</a>
+<a href="/padam/{{ f['id'] }}" style="color:red;font-size:12px">Padam</a>
 </div>
 {% endfor %}
-{% if foods|length == 0 %}<div class="card" style="text-align:center">Tiada makanan untuk area ni.</div>{% endif %}
-<hr>
-<h3>🤲 Nak Infaq?</h3>
-<form action="/post" method="POST">
-<input name="nama" placeholder="Nama Kau / Nama Gerai" required>
-<input type="tel" name="phone" placeholder="No Telefon - cth: 012-3456789" required>
-<input name="makanan" placeholder="Makanan - cth: Kuih 10 biji" required>
-<select name="area">{% for a in areas %}<option>{{ a }}</option>{% endfor %}</select>
-<button class="btn btn-book" type="submit" style="border:none;width:100%;cursor:pointer">POST INFAQ</button>
-</form>
-</div></body></html>
-"""
 
-QR_TEMPLATE = """
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>QR - KONGSI REZEKI</title></head>
-<body style="font-family:sans-serif;text-align:center;padding:20px;background:#FFF8E1;max-width:500px;margin:auto">
-<div style="background:#0B3D2E;color:white;padding:18px;border-radius:0 0 20px 20px"><h1 style="margin:0">🍲 KONGSI REZEKI</h1></div>
-<h2>✅ BERJAYA BOOKING!</h2><h3>{{ f.nama }}</h3><p>Peniaga: {{ f.peniaga }}<br>Area: {{ f.area }}</p>
-<p><b>Tunjuk QR ni kat peniaga untuk ambil makanan</b></p>
-<img src="{{ qr_link }}" style="border:10px solid white;border-radius:15px;box-shadow:0 2px 10px #ccc"><br>
-<p>Kod: <b>{{ kod }}</b></p><p>Makanan ni akan hilang dalam 3 jam</p><br>
-<a href="/" style="background:#0B7A3E;color:white;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">BALIK KE LIST ⬅️</a>
-</body></html>
+</body>
+</html>
 """
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(debug=False, host="0.0.0.0", port=port)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
