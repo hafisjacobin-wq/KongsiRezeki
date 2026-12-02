@@ -43,7 +43,7 @@ def bersih_phone(phone):
         p = '60' + p[1:]
     return p
 
-AREAS = ["Pekan", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
+AREAS = ["Pekan Sungai Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
 
 @app.route("/")
 def home():
