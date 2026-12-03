@@ -125,7 +125,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <div class="btn-row">
 <a href="/padam/{{ f.id }}" class="btn btn-del">Padam</a>
 <a href="https://wa.me/{{ f.phone }}" target="_blank" class="btn btn-wa">WhatsApp Pemberi</a>
-<a href="https://wa.me/?text=🍱%20*Kongsi%20Rezeki%20-%20Sungai%20Besi*%0A🤲%20Oleh%3A%20{{ f.donor_name }}%0A{{ f.title }}%0A📍%20{{ f.sub_area }}%2C%20{{ f.location }}%0A🍽️%20{{ f.quantity }}%20Pax%20•%20⏰%203%20jam%20je%20ada%21%0A📲%20WhatsApp%20Pemberi%3A%20https%3A%2F%2Fwa.me%2F{{ f.phone }}" target="_blank" class="btn btn-share%0A%0A%F0%9F%91%89%20Tengok%20kat%20Kongsi%20Rezeki%20sini%3A%0Ahttps%3A%2F%2Fkongsirezeki.onrender.com%2F">Share Group</a>
+<a href="https://wa.me/?text=🍱%20*Kongsi%20Rezeki%20-%20Sungai%20Besi*%0A🤲%20Oleh%3A%20{{ f.donor_name }}%0A{{ f.title }}%0A📍%20{{ f.sub_area }}%2C%20{{ f.location }}%0A🍽️%20{{ f.quantity }}%20Pax%20•%20⏰%203%20jam%20je%20ada%21%0A📲%20WhatsApp%20Pemberi%3A%20https%3A%2F%2Fwa.me%2F{{ f.phone }}%0A%0A%F0%9F%91%89%20Tengok%20kat%20Kongsi%20Rezeki%20sini%3A%0Ahttps%3A%2F%2Fkongsirezeki.onrender.com%2F" target="_blank" class="btn btn-share">Share Group</a>
 </div>
 </div>
 </div>
@@ -179,7 +179,6 @@ def home():
     cleanup()
     area = request.args.get("area", "Sungai Besi")
     sub = request.args.get("sub", "Semua")
-    # Hanya Sungai Besi je aktif
     if area != "Sungai Besi":
         area = "Sungai Besi"
     foods = get_all_foods()
