@@ -1,4 +1,5 @@
 import os
+import base64
 import psycopg2
 import psycopg2.extras
 from flask import Flask, render_template_string, request, redirect, url_for, flash, session
@@ -9,16 +10,11 @@ app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24).hex())
 DATABASE_URL = os.environ.get("DATABASE_URL")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
-# ---------------- SPONSOR - EDIT KAT SINI JE ----------------
-# Nak tambah sponsor baru, copy satu blok ni, tukar id, nama, gambar
-# Gambar sponsor letak dalam folder static jugak, cth: /static/kedai-ali.jpg
 SPONSORS = [
     {"id": 1, "name": "SPONSOR 1 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
     {"id": 2, "name": "SPONSOR 2 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
     {"id": 3, "name": "SPONSOR 3 - KOSONG", "desc": "Nak jadi penaja? WhatsApp Admin", "image": ""},
 ]
-
-# ---------------- DATABASE ----------------
 
 def get_db():
     conn = psycopg2.connect(DATABASE_URL, sslmode="require", connect_timeout=10)
@@ -47,8 +43,6 @@ def cleanup():
         conn.close()
     except Exception as e:
         print(f"Cleanup Error: {e}")
-
-# ---------------- TEMPLATE ----------------
 
 HTML = """
 <!DOCTYPE html>
@@ -89,6 +83,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 .form { background: white; padding: 20px; border-radius: 16px; max-width: 600px; margin: 0 auto; }
 .form input, .form select, .form textarea { width: 100%; padding: 12px; margin: 8px 0 14px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 15px; }
 .form button { width: 100%; padding: 14px; background: #16a34a; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 16px; }
+.form button:disabled { opacity: 0.6; }
 .flash { background: #dcfce7; color: #166534; padding: 12px; border-radius: 10px; margin-bottom: 16px; text-align: center; font-weight: 600; }
 .banner-wrap { margin-top: 30px; background: white; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
 .banner-top { background: linear-gradient(135deg, #16a34a, #15803d); color: white; padding: 16px; text-align: center; }
@@ -113,7 +108,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% with messages = get_flashed_messages() %}
   {% if messages %}{% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}{% endif %}
 {% endwith %}
-
 {% if page == 'home' %}
 <a href="/tambah" class="btn-tambah">+ Kongsi Rezeki</a>
 <div class="filter">
@@ -149,17 +143,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% else %}
 <div class="empty"><h3>Tiada makanan lagi hari ni 😢</h3><p>Jadilah orang pertama kongsi rezeki hari ni.</p></div>
 {% endif %}
-
-<!-- GEROBOK + SPONSOR -->
 <div class="banner-wrap">
   <div class="banner-top">
     <h2 style="font-size: 20px;">🕌 Gerobok Rezeki - Surau Jumaat Nahdatud Diniyyah</h2>
     <p style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Dulu kita ada Bendera Putih. Sekarang kita ada Kongsi Rezeki.</p>
   </div>
   <div class="banner-flex">
-    <div class="banner-img">
-      <img src="/static/gerobok.jpg">
-    </div>
+    <div class="banner-img"><img src="/static/gerobok.jpg"></div>
     <div class="banner-sponsor">
       <h3 style="font-size: 16px; margin-bottom: 4px;">💛 Ditaja Oleh:</h3>
       <p style="font-size: 12px; color: #64748b; margin-bottom: 12px;">Terima kasih kepada penaja yang kongsi rezeki.</p>
@@ -178,14 +168,11 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
     </div>
   </div>
 </div>
-<!-- TAMAT GEROBOK -->
-
 {% endif %}
-
 {% if page == 'tambah' %}
 <div class="form">
 <h2 style="margin-bottom:16px;">Kongsi Rezeki</h2>
-<form method="POST" enctype="multipart/form-data">
+<form method="POST" enctype="multipart/form-data" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerText='Tengah Hantar...';">
 <label>Nama Pemberi Infaq *</label><input name="donor_name" required placeholder="cth: Abang Lan / Kak Timah">
 <label>Nama Makanan *</label><input name="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
 <label>Tujuan Infaq / Mohon Doa</label><textarea name="description" rows="3" placeholder="cth: Sedekah untuk arwah mak / Doakan anak saya sihat..."></textarea>
@@ -200,7 +187,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <p style="text-align:center;margin-top:12px;"><a href="/">← Balik</a></p>
 </div>
 {% endif %}
-
 {% if page == 'padam' %}
 <div class="form">
 <h2 style="margin-bottom:8px;">🔒 Padam Iklan</h2>
@@ -212,7 +198,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <p style="text-align:center;margin-top:12px;"><a href="/">← Batal / Balik</a></p>
 </div>
 {% endif %}
-
 {% if page == 'sponsor_edit' %}
 <div class="form">
 <h2 style="margin-bottom:8px;">✏️ Edit Sponsor</h2>
@@ -227,7 +212,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <p style="text-align:center;margin-top:12px;"><a href="/">← Batal / Balik</a></p>
 </div>
 {% endif %}
-
 {% if page == 'sponsor_padam' %}
 <div class="form">
 <h2 style="margin-bottom:8px;">🔒 Padam Sponsor</h2>
@@ -239,13 +223,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <p style="text-align:center;margin-top:12px;"><a href="/">← Batal / Balik</a></p>
 </div>
 {% endif %}
-
 </div>
 </body>
 </html>
 """
-
-# ---------------- ROUTES ----------------
 
 @app.route("/")
 def home():
@@ -273,6 +254,15 @@ def tambah():
             phone = request.form.get("phone", "").replace("+", "").replace(" ", "").replace("-", "")
             quantity = request.form.get("quantity", "1")
             image_url = ""
+            # --- FIX GAMBAR: simpan gambar sebagai base64 ---
+            f = request.files.get("image")
+            if f and f.filename != "":
+                data = f.read()
+                # hadkan 1.5MB supaya DB tak berat
+                if len(data) > 0 and len(data) < 1500000:
+                    mime = f.mimetype or "image/jpeg"
+                    b64 = base64.b64encode(data).decode("utf-8")
+                    image_url = f"data:{mime};base64,{b64}"
             conn = get_db()
             cur = conn.cursor()
             cur.execute("""
@@ -311,7 +301,6 @@ def padam(food_id):
         return redirect(url_for("home"))
     return render_template_string(HTML, page="padam")
 
-# --- SPONSOR ADMIN - Hanya Admin ---
 def find_sponsor(sponsor_id):
     for s in SPONSORS:
         if s["id"] == sponsor_id:
