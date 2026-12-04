@@ -1,18 +1,22 @@
 import os
 import psycopg2
 import psycopg2.extras
-from flask import Flask, render_template_string, request, redirect, url_for, flash
-from datetime import datetime, timedelta
-import pytz
+from flask import Flask, render_template_string, request, redirect, url_for, flash, session
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "kongsirezeki-secret")
+app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24).hex())
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-MY_TZ = pytz.timezone("Asia/Kuala_Lumpur")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
-# --- PASSWORD PADAM - TUKAR SINI JE KALAU NAK TUKAR PASSWORD ---
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "rezeki123")
+# ---------------- SPONSOR - EDIT KAT SINI JE ----------------
+# Nak tambah sponsor baru, copy satu blok ni, tukar id, nama, gambar
+# Gambar sponsor letak dalam folder static jugak, cth: /static/kedai-ali.jpg
+SPONSORS = [
+    {"id": 1, "name": "SPONSOR 1 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
+    {"id": 2, "name": "SPONSOR 2 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
+    {"id": 3, "name": "SPONSOR 3 - KOSONG", "desc": "Nak jadi penaja? WhatsApp Admin", "image": ""},
+]
 
 # ---------------- DATABASE ----------------
 
@@ -34,7 +38,6 @@ def get_all_foods():
         return []
 
 def cleanup():
-    # AUTO DELETE LEPAS 3 JAM
     try:
         conn = get_db()
         cur = conn.cursor()
@@ -87,6 +90,18 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 .form input, .form select, .form textarea { width: 100%; padding: 12px; margin: 8px 0 14px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 15px; }
 .form button { width: 100%; padding: 14px; background: #16a34a; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 16px; }
 .flash { background: #dcfce7; color: #166534; padding: 12px; border-radius: 10px; margin-bottom: 16px; text-align: center; font-weight: 600; }
+.banner-wrap { margin-top: 30px; background: white; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+.banner-top { background: linear-gradient(135deg, #16a34a, #15803d); color: white; padding: 16px; text-align: center; }
+.banner-flex { display: flex; flex-wrap: wrap; }
+.banner-img { flex: 1; min-width: 280px; }
+.banner-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.banner-sponsor { flex: 1; min-width: 280px; padding: 16px; background: #f8fafc; }
+.sponsor-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.sponsor-card.empty-slot { border-style: dashed; text-align: center; }
+.sponsor-actions { display: flex; gap: 6px; margin-top: 8px; }
+.sponsor-actions a { flex: 1; text-align: center; padding: 6px; border-radius: 8px; text-decoration: none; font-size: 12px; font-weight: 700; }
+.btn-edit { background: #fef3c7; color: #92400e; }
+.btn-padam-sponsor { background: #fee2e2; color: #b91c1c; }
 </style>
 </head>
 <body>
@@ -134,6 +149,37 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% else %}
 <div class="empty"><h3>Tiada makanan lagi hari ni 😢</h3><p>Jadilah orang pertama kongsi rezeki hari ni.</p></div>
 {% endif %}
+
+<!-- GEROBOK + SPONSOR -->
+<div class="banner-wrap">
+  <div class="banner-top">
+    <h2 style="font-size: 20px;">🕌 Gerobok Rezeki - Surau Jumaat Nahdatud Diniyyah</h2>
+    <p style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Dulu kita ada Bendera Putih. Sekarang kita ada Kongsi Rezeki.</p>
+  </div>
+  <div class="banner-flex">
+    <div class="banner-img">
+      <img src="/static/gerobok.jpg">
+    </div>
+    <div class="banner-sponsor">
+      <h3 style="font-size: 16px; margin-bottom: 4px;">💛 Ditaja Oleh:</h3>
+      <p style="font-size: 12px; color: #64748b; margin-bottom: 12px;">Terima kasih kepada penaja yang kongsi rezeki.</p>
+      {% for s in sponsors %}
+      <div class="sponsor-card {% if 'KOSONG' in s.name %}empty-slot{% endif %}">
+        {% if s.image %}<img src="{{ s.image }}" style="width:100%; border-radius:8px; margin-bottom:8px;">{% endif %}
+        <b style="font-size: 14px;">{{ s.name }}</b><br>
+        <span style="font-size: 12px; color: #64748b;">{{ s.desc }}</span>
+        <div class="sponsor-actions">
+          <a href="/sponsor/edit/{{ s.id }}" class="btn-edit">✏️ Edit</a>
+          <a href="/sponsor/padam/{{ s.id }}" class="btn-padam-sponsor">🗑️ Padam</a>
+        </div>
+      </div>
+      {% endfor %}
+      <p style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 10px;">🔒 Hanya Admin boleh Edit / Padam sponsor</p>
+    </div>
+  </div>
+</div>
+<!-- TAMAT GEROBOK -->
+
 {% endif %}
 
 {% if page == 'tambah' %}
@@ -167,6 +213,33 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 </div>
 {% endif %}
 
+{% if page == 'sponsor_edit' %}
+<div class="form">
+<h2 style="margin-bottom:8px;">✏️ Edit Sponsor</h2>
+<p style="font-size:14px;color:#64748b;margin-bottom:16px;">Hanya admin sahaja boleh edit.</p>
+<form method="POST">
+<label>Password Admin *</label><input name="password" type="password" required placeholder="Masukkan password admin">
+<label>Nama Sponsor *</label><input name="name" required value="{{ sponsor.name }}">
+<label>Deskripsi</label><input name="desc" value="{{ sponsor.desc }}">
+<label>Gambar Sponsor (cth: /static/kedai-ali.jpg)</label><input name="image" value="{{ sponsor.image }}">
+<button type="submit">Simpan Sponsor</button>
+</form>
+<p style="text-align:center;margin-top:12px;"><a href="/">← Batal / Balik</a></p>
+</div>
+{% endif %}
+
+{% if page == 'sponsor_padam' %}
+<div class="form">
+<h2 style="margin-bottom:8px;">🔒 Padam Sponsor</h2>
+<p style="font-size:14px;color:#64748b;margin-bottom:16px;">Padam <b>{{ sponsor.name }}</b>? Hanya admin sahaja.</p>
+<form method="POST">
+<label>Password Admin *</label><input name="password" type="password" required placeholder="Masukkan password admin">
+<button type="submit" style="background:#dc2626;">Padam Sponsor Ini</button>
+</form>
+<p style="text-align:center;margin-top:12px;"><a href="/">← Batal / Balik</a></p>
+</div>
+{% endif %}
+
 </div>
 </body>
 </html>
@@ -185,7 +258,7 @@ def home():
     foods = [f for f in foods if f.get("area") == "Sungai Besi"]
     if sub != "Semua":
         foods = [f for f in foods if f.get("sub_area") == sub]
-    return render_template_string(HTML, page="home", foods=foods, area=area, sub=sub)
+    return render_template_string(HTML, page="home", foods=foods, area=area, sub=sub, sponsors=SPONSORS)
 
 @app.route("/tambah", methods=["GET", "POST"])
 def tambah():
@@ -200,10 +273,6 @@ def tambah():
             phone = request.form.get("phone", "").replace("+", "").replace(" ", "").replace("-", "")
             quantity = request.form.get("quantity", "1")
             image_url = ""
-            if "image" in request.files:
-                file = request.files["image"]
-                if file and file.filename != "":
-                    image_url = ""
             conn = get_db()
             cur = conn.cursor()
             cur.execute("""
@@ -225,7 +294,7 @@ def tambah():
 def padam(food_id):
     if request.method == "POST":
         password = request.form.get("password", "")
-        if password != ADMIN_PASSWORD:
+        if not ADMIN_PASSWORD or password != ADMIN_PASSWORD:
             flash("Password salah! Tak boleh padam.")
             return redirect(url_for("padam", food_id=food_id))
         try:
@@ -241,6 +310,45 @@ def padam(food_id):
             flash("Gagal padam. Cuba lagi.")
         return redirect(url_for("home"))
     return render_template_string(HTML, page="padam")
+
+# --- SPONSOR ADMIN - Hanya Admin ---
+def find_sponsor(sponsor_id):
+    for s in SPONSORS:
+        if s["id"] == sponsor_id:
+            return s
+    return None
+
+@app.route("/sponsor/edit/<int:sponsor_id>", methods=["GET", "POST"])
+def sponsor_edit(sponsor_id):
+    sponsor = find_sponsor(sponsor_id)
+    if not sponsor:
+        flash("Sponsor tak jumpa.")
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        if not ADMIN_PASSWORD or request.form.get("password", "") != ADMIN_PASSWORD:
+            flash("Password salah! Tak boleh edit.")
+            return redirect(url_for("sponsor_edit", sponsor_id=sponsor_id))
+        sponsor["name"] = request.form.get("name", sponsor["name"])
+        sponsor["desc"] = request.form.get("desc", sponsor["desc"])
+        sponsor["image"] = request.form.get("image", sponsor["image"])
+        flash("Sponsor dah dikemaskini.")
+        return redirect(url_for("home"))
+    return render_template_string(HTML, page="sponsor_edit", sponsor=sponsor)
+
+@app.route("/sponsor/padam/<int:sponsor_id>", methods=["GET", "POST"])
+def sponsor_padam(sponsor_id):
+    sponsor = find_sponsor(sponsor_id)
+    if not sponsor:
+        flash("Sponsor tak jumpa.")
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        if not ADMIN_PASSWORD or request.form.get("password", "") != ADMIN_PASSWORD:
+            flash("Password salah! Tak boleh padam.")
+            return redirect(url_for("sponsor_padam", sponsor_id=sponsor_id))
+        SPONSORS.remove(sponsor)
+        flash("Sponsor dah dipadam.")
+        return redirect(url_for("home"))
+    return render_template_string(HTML, page="sponsor_padam", sponsor=sponsor)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
