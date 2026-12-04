@@ -101,7 +101,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 </head>
 <body>
 <div class="header">
-<h1>🍱 Kongsi Rezeki</h1>
+<h1 style="display:flex; align-items:center; justify-content:center; gap:10px;"><img src="/static/logo.png" style="width:48px; height:48px; border-radius:50%; background:white; padding:2px;"> Kongsi Rezeki</h1>
 <p>Jangan Bazir Makanan • Kongsi Dengan Jiran • Sungai Besi</p>
 </div>
 <div class="container">
