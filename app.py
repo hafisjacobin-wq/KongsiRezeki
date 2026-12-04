@@ -188,7 +188,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <form method="POST" enctype="multipart/form-data">
 <label>Nama Pemberi Infaq *</label><input name="donor_name" required placeholder="cth: Abang Lan / Kak Timah">
 <label>Nama Makanan *</label><input name="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
-<label>Deskripsi</label><textarea name="description" rows="3" placeholder="Masih panas, halal..."></textarea>
+<label>Tujuan Infaq / Mohon Doa</label><textarea name="description" rows="3" placeholder="cth: Sedekah untuk arwah mak / Doakan anak saya sihat..."></textarea>
 <label>Gambar</label><input type="file" name="image" accept="image/*">
 <label>Kawasan *</label><select name="area" required><option>Sungai Besi</option></select>
 <label>Sub Kawasan Sungai Besi *</label><select name="sub_area" required><option>Kg Malaysia</option><option>Lain-lain</option></select>
