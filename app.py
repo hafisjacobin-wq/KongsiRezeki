@@ -10,6 +10,13 @@ app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24).hex())
 DATABASE_URL = os.environ.get("DATABASE_URL")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
+# --- KAWASAN AKTIF ---
+AREAS = ["Sungai Besi", "Taman Melawati"]
+SUB_AREAS = {
+    "Sungai Besi": ["Kg Malaysia", "Lain-lain"],
+    "Taman Melawati": ["Taman Melawati", "Melawati Mall", "Kg Klang Gates", "Taman Desa Melawati"],
+}
+
 SPONSORS = [
     {"id": 1, "name": "SPONSOR 1 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
     {"id": 2, "name": "SPONSOR 2 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
@@ -102,7 +109,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <body>
 <div class="header">
 <h1 style="display:flex; align-items:center; justify-content:center; gap:10px;"><img src="/static/logo.jpg" style="width:48px; height:48px; border-radius:50%; background:white; padding:2px;"> Kongsi Rezeki</h1>
-<p>Jangan Bazir Makanan • Kongsi Dengan Jiran • Sungai Besi</p>
+<p>Jangan Bazir Makanan • Kongsi Dengan Jiran • Sungai Besi • Taman Melawati</p>
 </div>
 <div class="container">
 {% with messages = get_flashed_messages() %}
@@ -112,14 +119,16 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <a href="/tambah" class="btn-tambah">+ Kongsi Rezeki</a>
 <div class="filter">
 <a href="/?area=Sungai Besi" class="{{ 'active' if area=='Sungai Besi' else '' }}">Sungai Besi ✨</a>
+<a href="/?area=Taman Melawati" class="{{ 'active' if area=='Taman Melawati' else '' }}">Taman Melawati ✨</a>
 <a href="#" onclick="return false;" class="coming">Shah Alam 🔒 Coming Soon</a>
 <a href="#" onclick="return false;" class="coming">Subang 🔒 Coming Soon</a>
 <a href="#" onclick="return false;" class="coming">Klang 🔒 Coming Soon</a>
 </div>
 <div class="subfilter">
-<a href="/?area=Sungai Besi&sub=Semua" class="{{ 'active' if sub=='Semua' else '' }}">Semua Sg Besi</a>
-<a href="/?area=Sungai Besi&sub=Kg Malaysia" class="{{ 'active' if sub=='Kg Malaysia' else '' }}">Kg Malaysia</a>
-<a href="/?area=Sungai Besi&sub=Lain-lain" class="{{ 'active' if sub=='Lain-lain' else '' }}">Lain-lain</a>
+<a href="/?area={{ area }}&sub=Semua" class="{{ 'active' if sub=='Semua' else '' }}">Semua {{ area }}</a>
+{% for s in sub_list %}
+<a href="/?area={{ area }}&sub={{ s }}" class="{{ 'active' if sub==s else '' }}">{{ s }}</a>
+{% endfor %}
 </div>
 {% if foods %}
 <div class="grid">
@@ -134,7 +143,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <div class="btn-row">
 <a href="/padam/{{ f.id }}" class="btn btn-del">Padam</a>
 <a href="https://wa.me/{{ f.phone }}" target="_blank" class="btn btn-wa">WhatsApp Pemberi</a>
-<a href="https://wa.me/?text=🍱%20*Kongsi%20Rezeki%20-%20Sungai%20Besi*%0A🤲%20Oleh%3A%20{{ f.donor_name }}%0A{{ f.title }}%0A📍%20{{ f.sub_area }}%2C%20{{ f.location }}%0A🍽️%20{{ f.quantity }}%20Pax%20•%20⏰%203%20jam%20je%20ada%21%0A📲%20WhatsApp%20Pemberi%3A%20https%3A%2F%2Fwa.me%2F{{ f.phone }}%0A%0A%F0%9F%91%89%20Tengok%20kat%20Kongsi%20Rezeki%20sini%3A%0Ahttps%3A%2F%2Fkongsirezeki.onrender.com%2F" target="_blank" class="btn btn-share">Share Group</a>
+<a href="https://wa.me/?text=🍱%20*Kongsi%20Rezeki%20-%20{{ f.area }}*%0A🤲%20Oleh%3A%20{{ f.donor_name }}%0A{{ f.title }}%0A📍%20{{ f.sub_area }}%2C%20{{ f.location }}%0A🍽️%20{{ f.quantity }}%20Pax%20•%20⏰%203%20jam%20je%20ada%21%0A📲%20WhatsApp%20Pemberi%3A%20https%3A%2F%2Fwa.me%2F{{ f.phone }}%0A%0A%F0%9F%91%89%20Tengok%20kat%20Kongsi%20Rezeki%20sini%3A%0Ahttps%3A%2F%2Fkongsirezeki.onrender.com%2F" target="_blank" class="btn btn-share">Share Group</a>
 </div>
 </div>
 </div>
@@ -177,13 +186,25 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <label>Nama Makanan *</label><input name="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
 <label>Tujuan Infaq / Mohon Doa</label><textarea name="description" rows="3" placeholder="cth: Sedekah untuk arwah mak / Doakan anak saya sihat..."></textarea>
 <label>Gambar</label><input type="file" name="image" accept="image/*">
-<label>Kawasan *</label><select name="area" required><option>Sungai Besi</option></select>
-<label>Sub Kawasan Sungai Besi *</label><select name="sub_area" required><option>Kg Malaysia</option><option>Lain-lain</option></select>
+<label>Kawasan *</label><select name="area" id="area" required onchange="updateSub()"><option>Sungai Besi</option><option>Taman Melawati</option></select>
+<label>Sub Kawasan *</label><select name="sub_area" id="sub_area" required><option>Kg Malaysia</option><option>Lain-lain</option></select>
 <label>Lokasi Ambil *</label><input name="location" required placeholder="cth: Kg Malaysia, depan surau">
 <label>Nombor WhatsApp *</label><input name="phone" required placeholder="60123456789">
 <label>Bilangan (Pax)</label><input name="quantity" type="number" value="1">
 <button type="submit">Kongsi Sekarang</button>
 </form>
+<script>
+function updateSub(){
+  var a = document.getElementById('area').value;
+  var s = document.getElementById('sub_area');
+  var map = {
+    'Sungai Besi': ['Kg Malaysia','Lain-lain'],
+    'Taman Melawati': ['Taman Melawati','Melawati Mall','Kg Klang Gates','Taman Desa Melawati']
+  };
+  s.innerHTML = '';
+  map[a].forEach(function(v){ var o=document.createElement('option'); o.text=v; s.add(o); });
+}
+</script>
 <p style="text-align:center;margin-top:12px;"><a href="/">← Balik</a></p>
 </div>
 {% endif %}
@@ -233,13 +254,13 @@ def home():
     cleanup()
     area = request.args.get("area", "Sungai Besi")
     sub = request.args.get("sub", "Semua")
-    if area != "Sungai Besi":
+    if area not in AREAS:
         area = "Sungai Besi"
     foods = get_all_foods()
-    foods = [f for f in foods if f.get("area") == "Sungai Besi"]
+    foods = [f for f in foods if f.get("area") == area]
     if sub != "Semua":
         foods = [f for f in foods if f.get("sub_area") == sub]
-    return render_template_string(HTML, page="home", foods=foods, area=area, sub=sub, sponsors=SPONSORS)
+    return render_template_string(HTML, page="home", foods=foods, area=area, sub=sub, sub_list=SUB_AREAS[area], sponsors=SPONSORS)
 
 @app.route("/tambah", methods=["GET", "POST"])
 def tambah():
@@ -249,16 +270,16 @@ def tambah():
             title = request.form.get("title")
             description = request.form.get("description", "")
             area = request.form.get("area", "Sungai Besi")
+            if area not in AREAS:
+                area = "Sungai Besi"
             sub_area = request.form.get("sub_area", "Kg Malaysia")
             location = request.form.get("location")
             phone = request.form.get("phone", "").replace("+", "").replace(" ", "").replace("-", "")
             quantity = request.form.get("quantity", "1")
             image_url = ""
-            # --- FIX GAMBAR: simpan gambar sebagai base64 ---
             f = request.files.get("image")
             if f and f.filename != "":
                 data = f.read()
-                # hadkan 1.5MB supaya DB tak berat
                 if len(data) > 0 and len(data) < 1500000:
                     mime = f.mimetype or "image/jpeg"
                     b64 = base64.b64encode(data).decode("utf-8")
@@ -273,7 +294,7 @@ def tambah():
             cur.close()
             conn.close()
             flash("Terima kasih! Makanan anda dah dikongsi ❤️")
-            return redirect(url_for("home"))
+            return redirect(url_for("home", area=area))
         except Exception as e:
             print(f"Tambah Error: {e}")
             flash("Gagal simpan. Cuba lagi.")
