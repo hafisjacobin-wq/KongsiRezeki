@@ -4,25 +4,15 @@ import time
 
 app = Flask(__name__)
 
-# --- ZON ---
-ZON_AKTIF = ["Sungai Besi", "Taman Melawati"]
-ZON_COMING = ["Shah Alam", "Subang", "Klang"]
-
-AREAS_BY_ZON = {
-    "Sungai Besi": ["Pekan Sungai Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"],
-    "Taman Melawati": ["Taman Melawati", "Melawati Mall", "Kg. Klang Gates", "Taman Desa Melawati"],
-}
-
 # --- DATA ---
+AREAS = ["Pekan Sungai Besi", "Kg Malaysia Tambahan", "Desa Tasik", "Sri Petaling"]
+
 foods = [
-    {"id": 1, "nama": "Nasi lemak 30 bungkus", "peniaga": "sri tujuh", "zon": "Sungai Besi", "area": "Desa Tasik", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
-    {"id": 2, "nama": "Nasi lemak 30 bungkus", "peniaga": "Warung Cik ani", "zon": "Sungai Besi", "area": "Kg Malaysia Tambahan", "kategori": "RUNNER", "status": "ADA", "booked_at": None},
-    {"id": 3, "nama": "Kuih Muih 30 biji", "peniaga": "Makcik Leha", "zon": "Sungai Besi", "area": "Pekan Sungai Besi", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
-    {"id": 4, "nama": "Apam Balik 20 biji", "peniaga": "Abang Apam", "zon": "Sungai Besi", "area": "Kg Malaysia Tambahan", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
-    {"id": 5, "nama": "Nasi Lemak 15 bungkus", "peniaga": "Kak Ros", "zon": "Sungai Besi", "area": "Desa Tasik", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
-    # --- CONTOH TAMAN MELAWATI ---
-    {"id": 6, "nama": "Nasi Lemak 20 bungkus", "peniaga": "Kak Ani Melawati", "zon": "Taman Melawati", "area": "Taman Melawati", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
-    {"id": 7, "nama": "Roti John 10 biji", "peniaga": "Abang Roti Melawati Mall", "zon": "Taman Melawati", "area": "Melawati Mall", "kategori": "KEDAI", "status": "ADA", "booked_at": None},
+    {"id": 1, "nama": "Nasi lemak 30 bungkus", "peniaga": "sri tujuh", "area": "Desa Tasik", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
+    {"id": 2, "nama": "Nasi lemak 30 bungkus", "peniaga": "Warung Cik ani", "area": "Kg Malaysia Tambahan", "kategori": "RUNNER", "status": "ADA", "booked_at": None},
+    {"id": 3, "nama": "Kuih Muih 30 biji", "peniaga": "Makcik Leha", "area": "Pekan Sungai Besi", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
+    {"id": 4, "nama": "Apam Balik 20 biji", "peniaga": "Abang Apam", "area": "Kg Malaysia Tambahan", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
+    {"id": 5, "nama": "Nasi Lemak 15 bungkus", "peniaga": "Kak Ros", "area": "Desa Tasik", "kategori": "PASAR MALAM", "status": "ADA", "booked_at": None},
 ]
 
 # --- HELPER ---
@@ -44,25 +34,9 @@ def find_food(fid):
 @app.route("/")
 def home():
     cleanup()
-    zon = request.args.get("zon", "Sungai Besi")
-    if zon not in AREAS_BY_ZON:
-        zon = "Sungai Besi"
     area = request.args.get("area", "Semua")
-    areas = AREAS_BY_ZON[zon]
-
-    papar = [f for f in foods if f["zon"] == zon]
-    if area != "Semua":
-        papar = [f for f in papar if f["area"] == area]
-
-    return render_template_string(
-        TEMPLATE,
-        foods=papar,
-        zon_pilih=zon,
-        area_pilih=area,
-        areas=areas,
-        zon_aktif=ZON_AKTIF,
-        zon_coming=ZON_COMING,
-    )
+    papar = foods if area == "Semua" else [f for f in foods if f["area"] == area]
+    return render_template_string(TEMPLATE, foods=papar, area_pilih=area, areas=AREAS)
 
 @app.route("/book/<int:fid>")
 def book(fid):
@@ -88,23 +62,20 @@ def post():
     cleanup()
     nama = request.form.get("makanan", "").strip()
     peniaga = request.form.get("nama", "").strip()
-    zon = request.form.get("zon", "Sungai Besi")
     area = request.form.get("area", "")
-    kategori = request.form.get("kategori", "PASAR MALAM")
 
-    if nama and peniaga and zon in AREAS_BY_ZON:
+    if nama and peniaga:
         new_id = max([f["id"] for f in foods], default=0) + 1
         foods.append({
             "id": new_id,
             "nama": nama,
             "peniaga": peniaga,
-            "zon": zon,
             "area": area,
-            "kategori": kategori,
+            "kategori": "PASAR MALAM",
             "status": "ADA",
             "booked_at": None,
         })
-    return redirect(url_for("home", zon=zon))
+    return redirect(url_for("home"))
 
 # --- TEMPLATE UTAMA ---
 TEMPLATE = """
@@ -120,10 +91,6 @@ TEMPLATE = """
   .header img { width: 85px; height: 85px; border-radius: 50%; background: white; padding: 5px; object-fit: cover }
   .header h1 { margin: 5px 0 0; font-size: 28px; letter-spacing: 1px }
   .header p { margin: 5px 0 0; color: #C8E6C9; font-size: 12px; letter-spacing: 1px }
-  .zon-row { display: flex; gap: 8px; overflow-x: auto; padding: 12px 15px 0; white-space: nowrap }
-  .zon-row a { padding: 10px 18px; border-radius: 20px; text-decoration: none; font-weight: bold; font-size: 13px; border: 1px solid #eee; background: white; color: #333 }
-  .zon-row a.active { background: #0B7A3E; color: white; border-color: #0B7A3E }
-  .zon-row a.locked { background: #f0f0f0; color: #888; cursor: not-allowed }
   .tabs { display: flex; gap: 8px; overflow-x: auto; padding: 12px; white-space: nowrap }
   .tabs a { background: white; padding: 8px 14px; border-radius: 20px; text-decoration: none; color: #333; font-size: 13px; border: 1px solid #eee }
   .tabs a.active { background: #E53935; color: white }
@@ -151,37 +118,28 @@ TEMPLATE = """
 <div class="header">
   <img src="/static/logo.jpg">
   <h1>KONGSI REZEKI</h1>
-  <p>SUNGAI BESI • TAMAN MELAWATI • 100% PERCUMA • 100% INFAQ</p>
-</div>
-
-<div class="zon-row">
-  {% for z in zon_aktif %}
-    <a href="/?zon={{ z }}" class="{{ 'active' if zon_pilih==z else '' }}">{{ z }} ✨</a>
-  {% endfor %}
-  {% for z in zon_coming %}
-    <a href="#" class="locked" onclick="return false">{{ z }} 🔒 Coming Soon</a>
-  {% endfor %}
+  <p>SUNGAI BESI • 100% PERCUMA • 100% INFAQ</p>
 </div>
 
 <div class="tabs">
-  <a href="/?zon={{ zon_pilih }}&area=Semua" class="{{ 'active' if area_pilih=='Semua' else '' }}">Semua {{ zon_pilih }}</a>
+  <a href="/?area=Semua" class="{{ 'active' if area_pilih=='Semua' else '' }}">Semua Sungai Besi</a>
   {% for a in areas %}
-    <a href="/?zon={{ zon_pilih }}&area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>
+    <a href="/?area={{ a }}" class="{{ 'active' if area_pilih==a else '' }}">{{ a }}</a>
   {% endfor %}
 </div>
 
 <div class="wrap">
   <div class="banner">
-    <b>🌙 MODE PASAR MALAM - {{ zon_pilih.upper() }}</b>
+    <b>🌙 MODE PASAR MALAM - SUNGAI BESI</b>
     <h2>{{ foods|length }} Infaq Aktif • {{ area_pilih }}</h2>
   </div>
 
   {% for f in foods %}
   <div class="card">
-    <small>{{ f.kategori }} • {{ f.area }} • {{ f.zon }}</small>
+    <small>{{ f.kategori }} • {{ f.area }}</small>
     <h3>{{ f.nama }}</h3>
     <p><b>{{ f.peniaga }}</b></p>
-    <p>📍 {{ f.area }}, {{ f.zon }}</p>
+    <p>📍 Pekan suara sungai besi</p>
     <p>🕒 Baru post • Boleh ambil sekarang • {{ f.status }}</p>
 
     {% if f.status == "ADA" %}
@@ -200,12 +158,10 @@ TEMPLATE = """
   {% endif %}
 
   <hr>
-  <h3>🤲 Nak Infaq? - {{ zon_pilih }}</h3>
+  <h3>🤲 Nak Infaq?</h3>
   <form action="/post" method="POST">
-    <input type="hidden" name="zon" value="{{ zon_pilih }}">
     <input name="nama" placeholder="Nama Kau / Nama Gerai" required>
     <input name="makanan" placeholder="Makanan - cth: Kuih 10 biji" required>
-    <select name="kategori"><option>PASAR MALAM</option><option>RUNNER</option><option>KEDAI</option><option>KENDURI</option></select>
     <select name="area">{% for a in areas %}<option>{{ a }}</option>{% endfor %}</select>
     <button class="btn btn-book" type="submit" style="border:none; width:100%; cursor:pointer">POST INFAQ</button>
   </form>
@@ -213,7 +169,7 @@ TEMPLATE = """
   <div class="poster">
     <img src="/static/staticsyarat-pax.jpg">
   </div>
-  <p class="footer">Kongsi Rezeki • Sungai Besi • Taman Melawati • 100% Percuma • 100% Infaq</p>
+  <p class="footer">Kongsi Rezeki • Sungai Besi • 100% Percuma • 100% Infaq</p>
 </div>
 
 </body>
@@ -236,12 +192,12 @@ QR_TEMPLATE = """
 
   <h2>✅ BERJAYA BOOKING!</h2>
   <h3>{{ f.nama }}</h3>
-  <p>Peniaga: {{ f.peniaga }}<br>Zon: {{ f.zon }}<br>Area: {{ f.area }}</p>
+  <p>Peniaga: {{ f.peniaga }}<br>Area: {{ f.area }}</p>
   <p><b>Tunjuk QR ni kat peniaga untuk ambil makanan</b></p>
   <img src="{{ qr_link }}" style="border:10px solid white; border-radius:15px; box-shadow:0 2px 10px #ccc"><br>
   <p>Kod: <b>{{ kod }}</b></p>
   <p>Makanan ni akan hilang dalam 3 jam</p><br>
-  <a href="/?zon={{ f.zon }}" style="background:#0B7A3E; color:white; padding:12px 20px; border-radius:8px; text-decoration:none; font-weight:bold">BALIK KE LIST ⬅️</a>
+  <a href="/" style="background:#0B7A3E; color:white; padding:12px 20px; border-radius:8px; text-decoration:none; font-weight:bold">BALIK KE LIST ⬅️</a>
 </body>
 </html>
 """
