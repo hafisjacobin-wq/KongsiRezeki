@@ -17,6 +17,9 @@ SUB_AREAS = {
     "Taman Melawati": ["Taman Melawati", "Melawati Mall", "Kg Klang Gates", "Taman Desa Melawati"],
 }
 
+# --- KATEGORI ---
+CATEGORIES = ["Makanan", "Barang Keperluan Asas", "Ubat-ubatan"]
+
 SPONSORS = [
     {"id": 1, "name": "SPONSOR 1 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
     {"id": 2, "name": "SPONSOR 2 - NAMA KEDAI", "desc": "Letak logo / gambar kedai kat sini", "image": ""},
@@ -44,7 +47,7 @@ def cleanup():
     try:
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("DELETE FROM foods WHERE created_at < NOW() - INTERVAL '3 hours'")
+        cur.execute("DELETE FROM foods WHERE expires_at < NOW()")
         conn.commit()
         cur.close()
         conn.close()
@@ -72,12 +75,19 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 .subfilter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; justify-content: center; }
 .subfilter a { background: #dcfce7; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: #166534; font-size: 13px; font-weight: 600; }
 .subfilter a.active { background: #166534; color: white; }
+.catfilter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; justify-content: center; }
+.catfilter a { background: white; border: 1px solid #e2e8f0; padding: 8px 14px; border-radius: 999px; text-decoration: none; color: #334155; font-size: 13px; font-weight: 600; }
+.catfilter a.active { background: #0f172a; color: white; border-color: #0f172a; }
 .btn-tambah { display: block; background: #16a34a; color: white; text-align: center; padding: 14px; border-radius: 12px; text-decoration: none; font-weight: 700; margin: 10px 0 20px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .card { background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
 .card img { width: 100%; height: 190px; object-fit: cover; background: #f1f5f9; }
 .card-body { padding: 14px; }
 .pemberi { font-size: 13px; font-weight: 700; color: #15803d; margin-bottom: 4px; }
+.badge-cat { display: inline-block; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px; margin-bottom: 6px; }
+.badge-Makanan { background: #fef3c7; color: #92400e; }
+.badge-Barang { background: #dbeafe; color: #1e40af; }
+.badge-Ubat { background: #dcfce7; color: #166534; }
 .card h3 { font-size: 17px; margin-bottom: 4px; }
 .card p { font-size: 13px; color: #64748b; line-height: 1.5; }
 .meta { font-size: 12px; color: #94a3b8; margin-top: 10px; }
@@ -118,17 +128,23 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% if page == 'home' %}
 <a href="/tambah" class="btn-tambah">+ Kongsi Rezeki</a>
 <div class="filter">
-<a href="/?area=Sungai Besi" class="{{ 'active' if area=='Sungai Besi' else '' }}">Sungai Besi ✨</a>
-<a href="/?area=Taman Melawati" class="{{ 'active' if area=='Taman Melawati' else '' }}">Taman Melawati ✨</a>
+<a href="/?area=Sungai Besi&kategori={{ kategori }}" class="{{ 'active' if area=='Sungai Besi' else '' }}">Sungai Besi ✨</a>
+<a href="/?area=Taman Melawati&kategori={{ kategori }}" class="{{ 'active' if area=='Taman Melawati' else '' }}">Taman Melawati ✨</a>
 <a href="#" onclick="return false;" class="coming">Shah Alam 🔒 Coming Soon</a>
 <a href="#" onclick="return false;" class="coming">Subang 🔒 Coming Soon</a>
 <a href="#" onclick="return false;" class="coming">Klang 🔒 Coming Soon</a>
 </div>
 <div class="subfilter">
-<a href="/?area={{ area }}&sub=Semua" class="{{ 'active' if sub=='Semua' else '' }}">Semua {{ area }}</a>
+<a href="/?area={{ area }}&sub=Semua&kategori={{ kategori }}" class="{{ 'active' if sub=='Semua' else '' }}">Semua {{ area }}</a>
 {% for s in sub_list %}
-<a href="/?area={{ area }}&sub={{ s }}" class="{{ 'active' if sub==s else '' }}">{{ s }}</a>
+<a href="/?area={{ area }}&sub={{ s }}&kategori={{ kategori }}" class="{{ 'active' if sub==s else '' }}">{{ s }}</a>
 {% endfor %}
+</div>
+<div class="catfilter">
+<a href="/?area={{ area }}&sub={{ sub }}&kategori=Semua" class="{{ 'active' if kategori=='Semua' else '' }}">Semua Kategori</a>
+<a href="/?area={{ area }}&sub={{ sub }}&kategori=Makanan" class="{{ 'active' if kategori=='Makanan' else '' }}">🍚 Makanan</a>
+<a href="/?area={{ area }}&sub={{ sub }}&kategori=Barang Keperluan Asas" class="{{ 'active' if kategori=='Barang Keperluan Asas' else '' }}">🧻 Barang Keperluan Asas</a>
+<a href="/?area={{ area }}&sub={{ sub }}&kategori=Ubat-ubatan" class="{{ 'active' if kategori=='Ubat-ubatan' else '' }}">💊 Ubat-ubatan</a>
 </div>
 {% if foods %}
 <div class="grid">
@@ -137,9 +153,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% if f.image_url %}<img src="{{ f.image_url }}">{% endif %}
 <div class="card-body">
 <div class="pemberi">🤲 Oleh: {{ f.donor_name or 'Hamba Allah' }}</div>
+{% if f.kategori == 'Makanan' %}<span class="badge-cat badge-Makanan">🍚 Makanan</span>
+{% elif f.kategori == 'Barang Keperluan Asas' %}<span class="badge-cat badge-Barang">🧻 Barang Keperluan Asas</span>
+{% elif f.kategori == 'Ubat-ubatan' %}<span class="badge-cat badge-Ubat">💊 Ubat-ubatan</span>
+{% else %}<span class="badge-cat badge-Makanan">🍚 {{ f.kategori or 'Makanan' }}</span>{% endif %}
 <h3>{{ f.title }}</h3>
 <p>{{ f.description }}</p>
-<div class="meta">📍 {{ f.area }}{% if f.sub_area %} • {{ f.sub_area }}{% endif %} • {{ f.location }}<br>🍽️ {{ f.quantity }} Pax • ⏰ Hilang lepas 3 jam</div>
+<div class="meta">📍 {{ f.area }}{% if f.sub_area %} • {{ f.sub_area }}{% endif %} • {{ f.location }}<br>🍽️ {{ f.quantity }} Pax • ⏰ {% if f.kategori == 'Makanan' %}Hilang lepas 3 jam{% else %}Hilang lepas 3 hari{% endif %}</div>
 <div class="btn-row">
 <a href="/padam/{{ f.id }}" class="btn btn-del">Padam</a>
 <a href="https://wa.me/{{ f.phone }}" target="_blank" class="btn btn-wa">WhatsApp Pemberi</a>
@@ -150,7 +170,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 {% endfor %}
 </div>
 {% else %}
-<div class="empty"><h3>Tiada makanan lagi hari ni 😢</h3><p>Jadilah orang pertama kongsi rezeki hari ni.</p></div>
+<div class="empty"><h3>Tiada {{ kategori if kategori != 'Semua' else 'barang' }} lagi hari ni 😢</h3><p>Jadilah orang pertama kongsi rezeki hari ni.</p></div>
 {% endif %}
 <div class="banner-wrap">
   <div class="banner-top">
@@ -183,7 +203,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <h2 style="margin-bottom:16px;">Kongsi Rezeki</h2>
 <form method="POST" enctype="multipart/form-data" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerText='Tengah Hantar...';">
 <label>Nama Pemberi Infaq *</label><input name="donor_name" required placeholder="cth: Abang Lan / Kak Timah">
-<label>Nama Makanan *</label><input name="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
+<label>Kategori *</label>
+<select name="kategori" id="kategori" required onchange="updatePlaceholder()">
+<option value="Makanan">🍚 Makanan</option>
+<option value="Barang Keperluan Asas">🧻 Barang Keperluan Asas</option>
+<option value="Ubat-ubatan">💊 Ubat-ubatan</option>
+</select>
+<label>Nama Makanan / Barang *</label><input name="title" id="title" required placeholder="cth: Nasi Lemak 10 Bungkus">
 <label>Tujuan Infaq / Mohon Doa</label><textarea name="description" rows="3" placeholder="cth: Sedekah untuk arwah mak / Doakan anak saya sihat..."></textarea>
 <label>Gambar</label><input type="file" name="image" accept="image/*">
 <label>Kawasan *</label><select name="area" id="area" required onchange="updateSub()"><option>Sungai Besi</option><option>Taman Melawati</option></select>
@@ -203,6 +229,13 @@ function updateSub(){
   };
   s.innerHTML = '';
   map[a].forEach(function(v){ var o=document.createElement('option'); o.text=v; s.add(o); });
+}
+function updatePlaceholder(){
+  var k = document.getElementById('kategori').value;
+  var t = document.getElementById('title');
+  if(k === 'Makanan'){ t.placeholder = 'cth: Nasi Lemak 10 Bungkus'; }
+  else if(k === 'Barang Keperluan Asas'){ t.placeholder = 'cth: Beras 5kg'; }
+  else if(k === 'Ubat-ubatan'){ t.placeholder = 'cth: Paracetamol 1 Kotak'; }
 }
 </script>
 <p style="text-align:center;margin-top:12px;"><a href="/">← Balik</a></p>
@@ -254,13 +287,16 @@ def home():
     cleanup()
     area = request.args.get("area", "Sungai Besi")
     sub = request.args.get("sub", "Semua")
+    kategori = request.args.get("kategori", "Semua")
     if area not in AREAS:
         area = "Sungai Besi"
     foods = get_all_foods()
     foods = [f for f in foods if f.get("area") == area]
     if sub != "Semua":
         foods = [f for f in foods if f.get("sub_area") == sub]
-    return render_template_string(HTML, page="home", foods=foods, area=area, sub=sub, sub_list=SUB_AREAS[area], sponsors=SPONSORS)
+    if kategori != "Semua":
+        foods = [f for f in foods if (f.get("kategori") or "Makanan") == kategori]
+    return render_template_string(HTML, page="home", foods=foods, area=area, sub=sub, sub_list=SUB_AREAS[area], sponsors=SPONSORS, kategori=kategori)
 
 @app.route("/tambah", methods=["GET", "POST"])
 def tambah():
@@ -268,6 +304,9 @@ def tambah():
         try:
             donor_name = request.form.get("donor_name")
             title = request.form.get("title")
+            kategori = request.form.get("kategori", "Makanan")
+            if kategori not in CATEGORIES:
+                kategori = "Makanan"
             description = request.form.get("description", "")
             area = request.form.get("area", "Sungai Besi")
             if area not in AREAS:
@@ -286,10 +325,21 @@ def tambah():
                     image_url = f"data:{mime};base64,{b64}"
             conn = get_db()
             cur = conn.cursor()
-            cur.execute("""
-                INSERT INTO foods (title, description, image_url, area, sub_area, donor_name, location, phone, quantity, expires_at, status, created_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW() + INTERVAL '3 hours', 'Tersedia', NOW())
-            """, (title, description, image_url, area, sub_area, donor_name, location, phone, quantity))
+            if kategori == "Makanan":
+                expire_sql = "NOW() + INTERVAL '3 hours'"
+            else:
+                expire_sql = "NOW() + INTERVAL '3 days'"
+            try:
+                cur.execute(f"""
+                    INSERT INTO foods (title, description, image_url, area, sub_area, donor_name, location, phone, quantity, kategori, expires_at, status, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, {expire_sql}, 'Tersedia', NOW())
+                """, (title, description, image_url, area, sub_area, donor_name, location, phone, quantity, kategori))
+            except Exception:
+                conn.rollback()
+                cur.execute(f"""
+                    INSERT INTO foods (title, description, image_url, area, sub_area, donor_name, location, phone, quantity, expires_at, status, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, {expire_sql}, 'Tersedia', NOW())
+                """, (title, description, image_url, area, sub_area, donor_name, location, phone, quantity))
             conn.commit()
             cur.close()
             conn.close()
